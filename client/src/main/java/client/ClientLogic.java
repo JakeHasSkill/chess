@@ -22,6 +22,7 @@ public class ClientLogic {
         serverFacade = new ServerFacade("localhost:8080", this);
         gameList = new ArrayList<>();
         ui = new CommandLineUI(this);
+        ui.startUI();
     }
 
     public void receiveMessage(ServerMessage message) {

@@ -30,6 +30,17 @@ public class ServerFacade extends Endpoint {
         this.clientLogic = clientLogicReference;
     }
 
+    /**
+     * Should only be used for testing
+     */
+    public ServerFacade(String url) {
+        this.url = url;
+        this.http = "http://";
+        this.ws = "ws://";
+        this.gson = new Gson();
+        this.clientLogic = null;
+    }
+
     public void clearDatabase() {
         HttpResponse<String> response = makeHttpRequest("/db", null, null, HttpMethod.DELETE);
         if (response.statusCode() >= 200 && response.statusCode() < 300) {

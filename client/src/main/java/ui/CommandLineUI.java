@@ -22,6 +22,13 @@ public class CommandLineUI {
 
     public CommandLineUI(ClientLogic clientLogic) {
         this.clientLogic = clientLogic;
+    }
+
+    public void startUI() {
+        new Thread(this::startUiThread).start();
+    }
+
+    private void startUiThread() {
         this.currentScreen = Destination.PRE_LOGIN;
         try {
             runBashCommand("stty raw -echo < /dev/tty");
