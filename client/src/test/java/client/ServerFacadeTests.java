@@ -17,11 +17,15 @@ public class ServerFacadeTests {
     private static AuthData auth1;
     private static int port;
 
+    private static class ClientLogic extends client.ClientLogic {
+        public ClientLogic() {}
+    }
+
     @BeforeAll
     public static void init() {
         server = new Server();
         port = server.run(0);
-        serverFacade = new ServerFacade("http://localhost:" + port);
+        serverFacade = new ServerFacade("http://localhost:" + port, new ClientLogic());
         serverFacade.clearDatabase();
         System.out.println("Started test HTTP server on " + port);
     }
@@ -33,7 +37,7 @@ public class ServerFacadeTests {
 
     @Test
     public void wrongPort() {
-        ServerFacade server = new ServerFacade("http://localhost:" + (port + 1));
+        ServerFacade server = new ServerFacade("http://localhost:" + (port + 1), new ClientLogic());
         Assertions.assertThrows(ServerError.class, () -> server.register("user", "password", "email"));
     }
 

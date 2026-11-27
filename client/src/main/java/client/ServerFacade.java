@@ -1,7 +1,10 @@
 package client;
 
 import com.google.gson.*;
+import jakarta.websocket.*;
 import model.*;
+import websocket.messages.ServerMessage;
+import websocket.messages.ServerMessageDecoder;
 
 import java.io.IOException;
 import java.net.URI;
@@ -10,15 +13,21 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
+import java.util.List;
 
-public class ServerFacade {
-    private final String url;
+public class ServerFacade extends Endpoint {
+    private final String url, http, ws;
     private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
     private final Gson gson;
+    private Session session;
+    private final ClientLogic clientLogic;
 
-    public ServerFacade(String url) {
+    public ServerFacade(String url, ClientLogic clientLogicReference) {
         this.url = url;
-        gson = new Gson();
+        this.http = "http://";
+        this.ws = "ws://";
+        this.gson = new Gson();
+        this.clientLogic = clientLogicReference;
     }
 
     public void clearDatabase() {
@@ -38,7 +47,7 @@ public class ServerFacade {
     private HttpResponse<String> makeHttpRequest(String path, String jsonBody, String authToken, HttpMethod type) {
         try {
             HttpRequest.Builder builder = HttpRequest.newBuilder();
-            builder.uri(new URI(url + path));
+            builder.uri(new URI(http + url + path));
             builder.timeout(java.time.Duration.ofMillis(1500)); // TODO: increase timeout for a production build
             HttpRequest.BodyPublisher body;
             if (jsonBody != null) {body = HttpRequest.BodyPublishers.ofString(jsonBody);}
@@ -116,5 +125,31 @@ public class ServerFacade {
         else if (response.statusCode() == 403) {throw new TeamColorTaken("Team not available");}
         else if (response.statusCode() == 401) {throw new NotLoggedIn("Invalid AuthToken");}
         else {throw new ServerError("Server Error");}
+    }
+
+    public void startWebSocket() throws URISyntaxException, DeploymentException, IOException {
+        URI uri = new URI(ws + url + "/ws");
+        WebSocketContainer container = ContainerProvider.getWebSocketContainer();
+        ClientEndpointConfig config = ClientEndpointConfig.Builder.create()
+                .decoders(List.of(ServerMessageDecoder.class)).build();
+        session = container.connectToServer(this, config, uri);
+        session.addMessageHandler(ServerMessage.class, this::receiveMessage);
+    }
+
+    public void sendMessage(String message) throws IOException {
+        session.getBasicRemote().sendText(message);
+    }
+
+    public void stopWebSocket() throws IOException {
+        session.close();
+    }
+
+    private void receiveMessage(ServerMessage message) {
+        clientLogic.receiveMessage(message);
+    }
+
+    @Override
+    public void onOpen(Session session, EndpointConfig endpointConfig) {
+
     }
 }

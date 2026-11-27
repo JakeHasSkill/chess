@@ -1,21 +1,31 @@
 package client;
 
+import jakarta.websocket.DeploymentException;
 import ui.CommandLineUI;
 import chess.*;
 import model.*;
+import websocket.messages.ServerMessage;
 
+import java.io.IOException;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 
 public class ClientLogic {
-    private ServerFacade serverFacade;
+    private final ServerFacade serverFacade;
     private AuthData currentAuthData;
     private GameData currentGame;
     private ChessGame.TeamColor myColor;
     private ArrayList<GameData> gameList;
+    private final CommandLineUI ui;
+
     public ClientLogic() {
-        this.serverFacade = new ServerFacade("http://localhost:8080");
-        CommandLineUI ui = new CommandLineUI(this);
+        serverFacade = new ServerFacade("localhost:8080", this);
         gameList = new ArrayList<>();
+        ui = new CommandLineUI(this);
+    }
+
+    public void receiveMessage(ServerMessage message) {
+        ui.drawNotification(message.serverMessageType.name() + ": " + message.getMessage());
     }
 
     public GameData getCurrentGame() {
@@ -85,18 +95,14 @@ public class ClientLogic {
 
     public GameData getGameData(String gameName) {
         for (GameData game : gameList) {
-            if (gameName.equals(game.gameName())) {
-                return game;
-            }
+            if (gameName.equals(game.gameName())) {return game;}
         }
         return null;
     }
 
     public GameData getGameData(int gameID) {
         for (GameData game : gameList) {
-            if (gameID == game.gameID()) {
-                return game;
-            }
+            if (gameID == game.gameID()) {return game;}
         }
         return null;
     }
@@ -113,7 +119,26 @@ public class ClientLogic {
         myColor = color;
         requestGames();
         currentGame = getGameData(gameID);
+
+        try {serverFacade.startWebSocket();}
+        catch (URISyntaxException | IOException |DeploymentException e) {return JoinGameResult.SERVER_ERROR;}
+
         return JoinGameResult.OK;
+    }
+
+    public enum LeaveGameResult {
+        OK, SERVER_ERROR
+    }
+
+    public LeaveGameResult leaveGame() {
+        try {
+            serverFacade.sendMessage("leaving game");
+            Thread.sleep(1000);
+            serverFacade.stopWebSocket();
+        }
+        catch (IOException e) {return LeaveGameResult.SERVER_ERROR;}
+        catch (InterruptedException e) {throw new RuntimeException("Interrupted");}
+        return LeaveGameResult.OK;
     }
 
     public ChessGame.TeamColor getMyColor() {

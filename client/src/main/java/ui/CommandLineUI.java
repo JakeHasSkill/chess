@@ -11,16 +11,17 @@ import model.GameData;
 import static ui.EscapeSequences.*;
 
 public class CommandLineUI {
-    private ClientLogic registerLoopKeypress;
+    private final ClientLogic clientLogic;
     private final CLIKeyListener cliKeyListener = new CLIKeyListener();
     private int terminalWidth, terminalHeight;
     private StringBuilder screenBufferCenter, screenBufferTop, screenBufferBottom;
+    private StringBuilder previousBufferCenter, previousBufferTop, previousBufferBottom;
     private enum RowAlign {TOP, CENTER, BOTTOM}
     private Destination currentScreen;
     private GameData gameToJoin;
 
     public CommandLineUI(ClientLogic clientLogic) {
-        this.registerLoopKeypress = clientLogic;
+        this.clientLogic = clientLogic;
         this.currentScreen = Destination.PRE_LOGIN;
         try {
             runBashCommand("stty raw -echo < /dev/tty");
@@ -70,7 +71,7 @@ public class CommandLineUI {
 
     private Destination observeGameLoop() {
         ChessGrid chessGrid = new ChessGrid(
-                Destination.IN_GAME_OBSERVE, registerLoopKeypress.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE
+                Destination.IN_GAME_OBSERVE, clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE
         );
         while (true) {
             drawMenu(chessGrid);
@@ -83,12 +84,15 @@ public class CommandLineUI {
 
     private Destination inGameLoop() {
         ChessGrid chessGrid = new ChessGrid(
-                Destination.IN_GAME, registerLoopKeypress.getCurrentGame().game().getBoard().getBoard(), registerLoopKeypress.getMyColor()
+                Destination.IN_GAME, clientLogic.getCurrentGame().game().getBoard().getBoard(), clientLogic.getMyColor()
         );
         while (true) {
             drawMenu(chessGrid);
             switch (chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-                case LIST_GAMES -> {return Destination.LIST_GAMES;}
+                case LIST_GAMES -> {
+                    clientLogic.leaveGame();
+                    return Destination.LIST_GAMES;
+                }
                 case IN_GAME -> {continue;}
             }
         }
@@ -127,13 +131,13 @@ public class CommandLineUI {
                 if (grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()).equals("Join as Black team")) {
                     color = ChessGame.TeamColor.BLACK;
                 } else {color = ChessGame.TeamColor.WHITE;}
-                switch (registerLoopKeypress.joinGame(gameToJoin.gameID(), color)) {
+                switch (clientLogic.joinGame(gameToJoin.gameID(), color)) {
                     case NOT_LOGGED_IN -> {
                         return Destination.PRE_LOGIN;
                     }
                     case TEAM_COLOR_TAKEN -> {
-                        registerLoopKeypress.requestGames();
-                        gameToJoin = registerLoopKeypress.getGameData(gameToJoin.gameID());
+                        clientLogic.requestGames();
+                        gameToJoin = clientLogic.getGameData(gameToJoin.gameID());
                         return Destination.JOIN_GAME;
                     }
                     case SERVER_ERROR -> {drawLines("Unable to connect to server", RowAlign.BOTTOM);}
@@ -143,7 +147,7 @@ public class CommandLineUI {
                 }
             }
             case IN_GAME_OBSERVE -> {
-                registerLoopKeypress.observeGame(gameToJoin.gameID());
+                clientLogic.observeGame(gameToJoin.gameID());
                 return Destination.IN_GAME_OBSERVE;
             }
             case BACK -> {
@@ -175,7 +179,7 @@ public class CommandLineUI {
         switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
             case SUBMIT_CREATE_GAME -> {
                 String gameName = grid.getValue(0, 0);
-                switch (registerLoopKeypress.createGame(gameName)) {
+                switch (clientLogic.createGame(gameName)) {
                     case NOT_LOGGED_IN -> {
                         drawLines("Not logged in", RowAlign.BOTTOM);
                         return Destination.PRE_LOGIN;
@@ -183,8 +187,8 @@ public class CommandLineUI {
                     case SERVER_ERROR -> drawLines("Unable to connect to server", RowAlign.BOTTOM);
                     case OK -> {}
                 }
-                registerLoopKeypress.requestGames();
-                gameToJoin = registerLoopKeypress.getGameData(gameName);
+                clientLogic.requestGames();
+                gameToJoin = clientLogic.getGameData(gameName);
                 if (gameToJoin == null) {
                     return Destination.LIST_GAMES;
                 }
@@ -202,8 +206,8 @@ public class CommandLineUI {
 
     private Destination listGamesLoop() {
         ArrayList<GameData> gameData = new ArrayList<>();
-        switch (registerLoopKeypress.requestGames()) {
-            case OK -> gameData = registerLoopKeypress.getGames();
+        switch (clientLogic.requestGames()) {
+            case OK -> gameData = clientLogic.getGames();
             case NOT_LOGGED_IN -> {return Destination.PRE_LOGIN;}
             case SERVER_ERROR -> drawLines("Server Error; Unable to list games.", RowAlign.BOTTOM);
         }
@@ -228,7 +232,7 @@ public class CommandLineUI {
                 return Destination.CREATE_GAME;
             }
             case BACK -> {
-                switch (registerLoopKeypress.logout()) {
+                switch (clientLogic.logout()) {
                     case OK -> {
                         return Destination.PRE_LOGIN;
                     }
@@ -236,7 +240,7 @@ public class CommandLineUI {
                 }
             }
             case JOIN_GAME -> {
-                gameToJoin = registerLoopKeypress.getGameData(grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()));
+                gameToJoin = clientLogic.getGameData(grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()));
                 if (gameToJoin == null) {
                     return Destination.LIST_GAMES;
                 }
@@ -270,7 +274,7 @@ public class CommandLineUI {
             case SUBMIT_LOGIN -> {
                 String username = grid.getValue(0, 0);
                 String password = grid.getValue(1, 0);
-                switch (registerLoopKeypress.login(username, password)) {
+                switch (clientLogic.login(username, password)) {
                     case OK -> {
                         return Destination.LIST_GAMES;
                     }
@@ -314,7 +318,7 @@ public class CommandLineUI {
                 String username = grid.getValue(0, 0);
                 String password = grid.getValue(1, 0);
                 String email = grid.getValue(2, 0);
-                switch (registerLoopKeypress.register(username, password, email)) {
+                switch (clientLogic.register(username, password, email)) {
                     case OK -> {
                         return Destination.LIST_GAMES;
                     }
@@ -395,9 +399,27 @@ public class CommandLineUI {
         entireBuffer.append(screenBufferBottom.toString().stripTrailing());
         System.out.print(entireBuffer);
         System.out.flush();
+        previousBufferTop = new StringBuilder(screenBufferTop);
+        previousBufferCenter = new StringBuilder(screenBufferCenter);
+        previousBufferBottom = new StringBuilder(screenBufferBottom);
         screenBufferTop = new StringBuilder();
         screenBufferCenter = new StringBuilder();
         screenBufferBottom = new StringBuilder();
+    }
+
+    /**
+     * Redraws the last screen with current buffers added in.
+     */
+    public void redrawScreen() {
+        screenBufferTop = new StringBuilder(previousBufferTop.toString() + screenBufferTop);
+        screenBufferCenter = new StringBuilder(previousBufferCenter.toString() + screenBufferCenter);
+        screenBufferBottom = new StringBuilder(previousBufferBottom.toString() + screenBufferBottom);
+        drawScreen();
+    }
+
+    public void drawNotification(String message) {
+        drawLines(message, RowAlign.BOTTOM);
+        redrawScreen();
     }
 
     private static String runBashCommand(String command) throws IOException, InterruptedException {
