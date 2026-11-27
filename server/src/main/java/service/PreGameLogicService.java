@@ -3,25 +3,17 @@ package service;
 import chess.ChessGame;
 import dataaccess.DataAccess;
 import dataaccess.DataAccessException;
-import dataaccess.sql.MariaDBDataAccess;
-import dataaccess.MemoryDataAccess;
 import model.*;
 import org.mindrot.jbcrypt.BCrypt;
 
 import java.util.ArrayList;
 import java.util.UUID;
 
-public class GameLogicService {
+public class PreGameLogicService {
     private DataAccess database;
 
-    public GameLogicService() {
-        try {
-            this.database = new MariaDBDataAccess();
-        }
-        catch (DataAccessException e) {
-            this.database = new MemoryDataAccess();
-            System.err.println("Creating SQL Database Access failed, falling back to in-memory database");
-        }
+    public PreGameLogicService(DataAccess databaseReference) {
+        this.database = databaseReference;
     }
 
     public UserData getUser(String username) throws DataAccessException {

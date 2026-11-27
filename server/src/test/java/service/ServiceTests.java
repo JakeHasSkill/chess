@@ -1,7 +1,10 @@
 package service;
 
 import chess.ChessGame;
+import dataaccess.DataAccess;
 import dataaccess.DataAccessException;
+import dataaccess.MemoryDataAccess;
+import dataaccess.sql.MariaDBDataAccess;
 import model.*;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -11,10 +14,18 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 
 public class ServiceTests {
-    private static GameLogicService service;
+    private static PreGameLogicService service;
     @BeforeAll
     public static void instantiateService() throws DataAccessException {
-        service = new GameLogicService();
+        DataAccess database;
+        try {
+            database = new MariaDBDataAccess();
+        }
+        catch (DataAccessException e) {
+            database = new MemoryDataAccess();
+            System.err.println("Creating SQL Database Access failed, falling back to in-memory database");
+        }
+        service = new PreGameLogicService(database);
         service.clearEntireDatabase();
     }
 

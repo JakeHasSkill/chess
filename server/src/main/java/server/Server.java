@@ -1,7 +1,10 @@
 package server;
 
 import com.google.gson.Gson;
+import dataaccess.DataAccess;
 import dataaccess.DataAccessException;
+import dataaccess.MemoryDataAccess;
+import dataaccess.sql.MariaDBDataAccess;
 import io.javalin.*;
 import io.javalin.http.Context;
 import model.*;
@@ -12,10 +15,20 @@ import java.util.ArrayList;
 public class Server {
 
     private final Javalin javalin;
-    private GameLogicService service;
+    private final PreGameLogicService preGameLogicService;
+    private final ServerWebSocket webSocket;
 
     public Server() {
-        this.service = new GameLogicService();
+        DataAccess database;
+        try {
+            database = new MariaDBDataAccess();
+        }
+        catch (DataAccessException e) {
+            database = new MemoryDataAccess();
+            System.err.println("Creating SQL Database Access failed, falling back to in-memory database");
+        }
+        this.preGameLogicService = new PreGameLogicService(database);
+        this.webSocket = new ServerWebSocket(new InGameLogicService(database));
         javalin = Javalin.create(config -> config.staticFiles.add("web"));
 
         // Register your endpoints and exception handlers here.
@@ -26,6 +39,8 @@ public class Server {
         javalin.get("/game", this::listGames);
         javalin.post("/game", this::createGame);
         javalin.put("/game", this::joinGame);
+
+        javalin.ws("/ws", webSocket::setupWebSocket);
     }
 
     public int run(int desiredPort) {
@@ -41,7 +56,7 @@ public class Server {
         Gson gson = new Gson();
         UserData userData = gson.fromJson(context.body(), UserData.class);
         try {
-            AuthData authData = service.registerUser(userData);
+            AuthData authData = preGameLogicService.registerUser(userData);
             context.status(200); // This would be better as 201 created
             context.result("{\"username\":\"" + authData.username() + "\",\"authToken\": \"" + authData.authToken() + "\"}");
         } catch (AlreadyTakenException e) {
@@ -60,7 +75,7 @@ public class Server {
         Gson gson = new Gson();
         LoginData loginData = gson.fromJson(context.body(), LoginData.class);
         try {
-            AuthData authData = service.login(loginData);
+            AuthData authData = preGameLogicService.login(loginData);
             context.status(200);
             context.result("{\"username\":\"" + authData.username() + "\",\"authToken\": \"" + authData.authToken() + "\"}");
         } catch (InvalidLoginException e) {
@@ -78,7 +93,7 @@ public class Server {
     private void logout(Context context) {
         String authToken = context.header("authorization");
         try {
-            service.logout(authToken);
+            preGameLogicService.logout(authToken);
             context.status(200);
         } catch (InvalidAuthToken e) {
             context.status(401);
@@ -93,7 +108,7 @@ public class Server {
         Gson gson = new Gson();
         String authToken = context.header("authorization");
         try {
-            ArrayList<GameData> gameDataList = service.listGames(authToken);
+            ArrayList<GameData> gameDataList = preGameLogicService.listGames(authToken);
             context.status(200);
             String gameDataString = gson.toJson(gameDataList);
             context.result("{\"games\":" + gameDataString + "}");
@@ -111,7 +126,7 @@ public class Server {
         GameData gameData = gson.fromJson(context.body(), GameData.class);
         String authToken = context.header("authorization");
         try {
-            context.result("{\"gameID\":\"" + service.createGame(gameData, authToken) + "\"}");
+            context.result("{\"gameID\":\"" + preGameLogicService.createGame(gameData, authToken) + "\"}");
             context.status(200);
         } catch (InvalidAuthToken e) {
             context.status(401);
@@ -130,7 +145,7 @@ public class Server {
         JoinData joinData = gson.fromJson(context.body(), JoinData.class);
         String authToken = context.header("authorization");
         try {
-            service.joinGame(joinData, authToken);
+            preGameLogicService.joinGame(joinData, authToken);
             context.status(200);
         } catch (InvalidRequestException e) {
             context.status(400);
@@ -149,7 +164,7 @@ public class Server {
 
     private void clearEntireDatabase(Context context) {
         try {
-            service.clearEntireDatabase();
+            preGameLogicService.clearEntireDatabase();
             context.status(200);
         } catch (DataAccessException e) {
             context.status(500);

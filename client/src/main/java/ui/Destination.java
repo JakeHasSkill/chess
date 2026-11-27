@@ -16,3 +16,4 @@ public enum Destination {
     QUIT,
     BACK
 }
+// TODO: Maybe separate this into two separate enums: a Button Destination and Screen enum
