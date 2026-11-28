@@ -12,8 +12,8 @@ import static ui.EscapeSequences.*;
 public class ChessGrid implements Grid {
     private final ChessTile[][] tiles;
     private int selectedRow, selectedColumn;
-    private final Destination currentScreen;
     private final ChessGame.TeamColor color;
+    private final Screen previous, current;
     private static final Map<PieceType, String> WHITE_PIECES = Map.of(
             PieceType.ROOK, WHITE_ROOK,
             PieceType.BISHOP, WHITE_BISHOP,
@@ -31,7 +31,7 @@ public class ChessGrid implements Grid {
             PieceType.PAWN, BLACK_PAWN
     );
 
-    public ChessGrid(Destination currentScreen, ChessPiece[][] board, ChessGame.TeamColor color) {
+    public ChessGrid(ChessPiece[][] board, ChessGame.TeamColor color, Screen previousScreen, Screen currentScreen) {
         this.color = color;
         ArrayList<ArrayList<ChessTile>> tilesBuilder = new ArrayList<>();
         if (color == ChessGame.TeamColor.WHITE) {
@@ -42,7 +42,8 @@ public class ChessGrid implements Grid {
         this.tiles = tilesBuilder.stream().map(row -> row.toArray(new ChessTile[0])).toArray(ChessTile[][]::new);
         selectedRow = 0;
         selectedColumn = 0;
-        this.currentScreen = currentScreen;
+        previous = previousScreen;
+        current = currentScreen;
     }
 
     private static void addTilesLoopWhite(ArrayList<ArrayList<ChessTile>> tilesBuilder, ChessPiece[][] board) {
@@ -97,13 +98,13 @@ public class ChessGrid implements Grid {
         selectedColumn++;
     }
 
-    public Destination sendKeyPress(CLIKeyListener.KeyPress keyPress) {
-        if (keyPress.key() == CLIKeyListener.Key.ESCAPE) {return Destination.LIST_GAMES;}
+    public Screen sendKeyPress(CLIKeyListener.KeyPress keyPress) {
+        if (keyPress.key() == CLIKeyListener.Key.ESCAPE) {return previous;}
         else if (keyPress.key() == CLIKeyListener.Key.UP) {goUp();}
         else if (keyPress.key() == CLIKeyListener.Key.DOWN) {goDown();}
         else if (keyPress.key() == CLIKeyListener.Key.LEFT) {goLeft();}
         else if (keyPress.key() == CLIKeyListener.Key.RIGHT) {goRight();}
-        return currentScreen;
+        return current;
     }
 
     public void backspace() {

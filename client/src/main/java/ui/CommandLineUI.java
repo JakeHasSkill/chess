@@ -17,7 +17,7 @@ public class CommandLineUI {
     private StringBuilder screenBufferCenter, screenBufferTop, screenBufferBottom;
     private StringBuilder previousBufferCenter, previousBufferTop, previousBufferBottom;
     private enum RowAlign {TOP, CENTER, BOTTOM}
-    private Destination currentScreen;
+    private Screen currentScreen;
     private GameData gameToJoin;
 
     public CommandLineUI(ClientLogic clientLogic) {
@@ -29,7 +29,7 @@ public class CommandLineUI {
     }
 
     private void startUiThread() {
-        this.currentScreen = Destination.PRE_LOGIN;
+        this.currentScreen = Screen.PRE_LOGIN;
         try {
             runBashCommand("stty raw -echo < /dev/tty");
         }
@@ -76,291 +76,231 @@ public class CommandLineUI {
         }
     }
 
-    private Destination observeGameLoop() {
+    private Screen observeGameLoop() {
         ChessGrid chessGrid = new ChessGrid(
-                Destination.IN_GAME_OBSERVE, clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE
+                clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE,
+                Screen.LIST_GAMES, Screen.IN_GAME_OBSERVE
         );
         while (true) {
             drawMenu(chessGrid);
-            switch (chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-                case LIST_GAMES -> {return Destination.LIST_GAMES;}
-                case IN_GAME_OBSERVE -> {continue;}
-            }
+            Screen next = chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.IN_GAME_OBSERVE) {continue;}
+            return next;
         }
     }
 
-    private Destination inGameLoop() {
+    private Screen inGameLoop() {
         ChessGrid chessGrid = new ChessGrid(
-                Destination.IN_GAME, clientLogic.getCurrentGame().game().getBoard().getBoard(), clientLogic.getMyColor()
+                clientLogic.getCurrentGame().game().getBoard().getBoard(), clientLogic.getMyColor(),
+                Screen.LIST_GAMES, Screen.IN_GAME
         );
         while (true) {
             drawMenu(chessGrid);
-            switch (chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-                case LIST_GAMES -> {
-                    clientLogic.leaveGame();
-                    return Destination.LIST_GAMES;
-                }
-                case IN_GAME -> {continue;}
-            }
+            Screen next = chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.LIST_GAMES) {clientLogic.leaveGame();}
+            else if (next == Screen.IN_GAME) {continue;}
+            return next;
         }
     }
 
-    private Destination joinGameLoop() {
+    private Screen joinGameLoop() {
         ArrayList<Option> options = new ArrayList<>();
         if (gameToJoin.blackUsername() == null) {
-            options.add(new Button("Join as Black team", Destination.IN_GAME));
+            options.add(new Button("Join as Black team", Screen.IN_GAME));
         } else {
-            options.add(new Button("Player " + gameToJoin.blackUsername() + " is on the Black team", Destination.JOIN_GAME));
+            options.add(new Button("Player " + gameToJoin.blackUsername() + " is on the Black team", Screen.JOIN_GAME));
         }
         if (gameToJoin.whiteUsername() == null) {
-            options.add(new Button("Join as White team", Destination.IN_GAME));
+            options.add(new Button("Join as White team", Screen.IN_GAME));
         } else {
-            options.add(new Button("Player " + gameToJoin.whiteUsername() + " is on the White team", Destination.JOIN_GAME));
+            options.add(new Button("Player " + gameToJoin.whiteUsername() + " is on the White team", Screen.JOIN_GAME));
         }
-        options.add(new Button("Join as observer", Destination.IN_GAME_OBSERVE));
-        options.add(new Button("Back", Destination.BACK));
-        OptionGrid grid = new OptionGrid(Destination.JOIN_GAME, new Option[][]{Stream.of(
-            options.stream()
-        ).flatMap(s -> s).toArray(Option[]::new)});
+        options.add(new Button("Join as observer", Screen.IN_GAME_OBSERVE));
+        options.add(new Button("Back", Screen.LIST_GAMES));
+        OptionGrid grid = new OptionGrid(
+            new Option[][]{Stream.of(
+                options.stream()
+            ).flatMap(s -> s).toArray(Option[]::new)},
+            Screen.LIST_GAMES, Screen.JOIN_GAME);
         while (true) {
             drawMenu(grid);
-            Destination preLogin = joinGameLoopKeypress(grid);
-            if (preLogin != null) {
-                return preLogin;
-            }
-        }
-    }
-
-    private Destination joinGameLoopKeypress(OptionGrid grid) {
-        switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-            case IN_GAME -> {
-                ChessGame.TeamColor color;
-                if (grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()).equals("Join as Black team")) {
-                    color = ChessGame.TeamColor.BLACK;
-                } else {color = ChessGame.TeamColor.WHITE;}
-                switch (clientLogic.joinGame(gameToJoin.gameID(), color)) {
-                    case NOT_LOGGED_IN -> {
-                        return Destination.PRE_LOGIN;
-                    }
-                    case TEAM_COLOR_TAKEN -> {
-                        clientLogic.requestGames();
-                        gameToJoin = clientLogic.getGameData(gameToJoin.gameID());
-                        return Destination.JOIN_GAME;
-                    }
-                    case SERVER_ERROR -> {drawLines("Unable to connect to server", RowAlign.BOTTOM);}
-                    case OK -> {
-                        return Destination.IN_GAME;
-                    }
-                }
-            }
-            case IN_GAME_OBSERVE -> {
+            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.IN_GAME) {
+                return attemptJoinGame(grid);
+            } else if (next == Screen.IN_GAME_OBSERVE) {
                 clientLogic.observeGame(gameToJoin.gameID());
-                return Destination.IN_GAME_OBSERVE;
-            }
-            case BACK -> {
-                return Destination.LIST_GAMES;
-            }
-            case JOIN_GAME -> {
-                return null;
-            }
+            } else if (next == Screen.JOIN_GAME) {continue;}
+            return next;
         }
-        return null;
     }
 
-    private Destination createGameLoop() {
-        OptionGrid grid = new OptionGrid(Destination.CREATE_GAME, new Option[][]{{
+    private Screen attemptJoinGame(OptionGrid grid) {
+        ChessGame.TeamColor color;
+        if (grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()).equals("Join as Black team")) {
+            color = ChessGame.TeamColor.BLACK;
+        } else {color = ChessGame.TeamColor.WHITE;}
+        switch (clientLogic.joinGame(gameToJoin.gameID(), color)) {
+            case NOT_LOGGED_IN -> {return Screen.PRE_LOGIN;}
+            case TEAM_COLOR_TAKEN -> {
+                clientLogic.requestGames();
+                gameToJoin = clientLogic.getGameData(gameToJoin.gameID());
+                return Screen.JOIN_GAME;
+            }
+            case SERVER_ERROR -> {drawLines("Unable to connect to server", RowAlign.BOTTOM);}
+            case OK -> {return Screen.IN_GAME;}
+        }
+        return Screen.JOIN_GAME;
+    }
+
+    private Screen createGameLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
             new TextField("Game name"),
-            new Button("Create Game", Destination.SUBMIT_CREATE_GAME),
-            new Button("Back", Destination.BACK)
-        }});
+            new Button("Create Game", Screen.IN_GAME),
+            new Button("Back", Screen.LIST_GAMES)
+        }}, Screen.LIST_GAMES, Screen.CREATE_GAME);
         while (true) {
             drawMenu(grid);
-            Destination preLogin = createGameLoopKeypress(grid);
-            if (preLogin != null) {
-                return preLogin;
+            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.IN_GAME) {
+                next = attemptCreateGame(grid);
+                if (next == null) {continue;}
             }
+            else if (next == Screen.CREATE_GAME) {continue;}
+            return next;
         }
     }
 
-    private Destination createGameLoopKeypress(OptionGrid grid) {
-        switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-            case SUBMIT_CREATE_GAME -> {
-                String gameName = grid.getValue(0, 0);
-                switch (clientLogic.createGame(gameName)) {
-                    case NOT_LOGGED_IN -> {
-                        drawLines("Not logged in", RowAlign.BOTTOM);
-                        return Destination.PRE_LOGIN;
-                    }
-                    case SERVER_ERROR -> drawLines("Unable to connect to server", RowAlign.BOTTOM);
-                    case OK -> {}
-                }
-                clientLogic.requestGames();
-                gameToJoin = clientLogic.getGameData(gameName);
-                if (gameToJoin == null) {
-                    return Destination.LIST_GAMES;
-                }
-                return Destination.JOIN_GAME;
+    private Screen attemptCreateGame(OptionGrid grid) {
+        String gameName = grid.getValue(0, 0);
+        switch (clientLogic.createGame(gameName)) {
+            case NOT_LOGGED_IN -> {
+                drawLines("Not logged in", RowAlign.BOTTOM);
+                return Screen.PRE_LOGIN;
             }
-            case BACK -> {
-                return Destination.LIST_GAMES;
-            }
-            case CREATE_GAME -> {
+            case SERVER_ERROR -> {
+                drawLines("Unable to connect to server", RowAlign.BOTTOM);
                 return null;
             }
+            case OK -> {}
         }
-        return null;
+        clientLogic.requestGames();
+        gameToJoin = clientLogic.getGameData(gameName);
+        if (gameToJoin == null) {
+            return Screen.LIST_GAMES;
+        }
+        return Screen.JOIN_GAME;
     }
 
-    private Destination listGamesLoop() {
+    private Screen listGamesLoop() {
         ArrayList<GameData> gameData = new ArrayList<>();
         switch (clientLogic.requestGames()) {
             case OK -> gameData = clientLogic.getGames();
-            case NOT_LOGGED_IN -> {return Destination.PRE_LOGIN;}
+            case NOT_LOGGED_IN -> {return Screen.PRE_LOGIN;}
             case SERVER_ERROR -> drawLines("Server Error; Unable to list games.", RowAlign.BOTTOM);
         }
-        OptionGrid grid = new OptionGrid(Destination.LIST_GAMES, new Option[][]{Stream.of(
-            Stream.of(new Button("Create New Game", Destination.CREATE_GAME),
-            new Button("Join Game:", Destination.LIST_GAMES)),
-            gameData.stream().map(game -> new Button(game.gameName(), Destination.JOIN_GAME)),
-            Stream.of(new Button("Logout", Destination.BACK))
-        ).flatMap(s -> s).toArray(Option[]::new)});
+        OptionGrid grid = new OptionGrid(new Option[][]{Stream.of(
+            Stream.of(new Button("Create New Game", Screen.CREATE_GAME),
+            new Button("Join Game:", Screen.LIST_GAMES)),
+            gameData.stream().map(game -> new Button(game.gameName(), Screen.JOIN_GAME)),
+            Stream.of(new Button("Logout", Screen.PRE_LOGIN))
+        ).flatMap(s -> s).toArray(Option[]::new)}, Screen.PRE_LOGIN, Screen.LIST_GAMES);
         while (true) {
             drawMenu(grid);
-            Destination createGame = listGamesLoopKeypress(grid);
-            if (createGame != null) {
-                return createGame;
-            }
-        }
-    }
-
-    private Destination listGamesLoopKeypress(OptionGrid grid) {
-        switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-            case CREATE_GAME -> {
-                return Destination.CREATE_GAME;
-            }
-            case BACK -> {
-                switch (clientLogic.logout()) {
-                    case OK -> {
-                        return Destination.PRE_LOGIN;
-                    }
-                    case SERVER_ERROR -> {drawLines("Unable to connect to server", RowAlign.BOTTOM);}
+            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.PRE_LOGIN) {
+                if (clientLogic.logout() == ClientLogic.LogoutResult.SERVER_ERROR) {
+                    drawLines("Unable to connect to server", RowAlign.BOTTOM);
                 }
-            }
-            case JOIN_GAME -> {
+            } else if (next == Screen.JOIN_GAME) {
                 gameToJoin = clientLogic.getGameData(grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()));
-                if (gameToJoin == null) {
-                    return Destination.LIST_GAMES;
-                }
-                return Destination.JOIN_GAME;
-            }
-            case LIST_GAMES -> {
-                return null;
-            }
+                if (gameToJoin == null) {return Screen.LIST_GAMES;}
+            } else if (next == Screen.LIST_GAMES) {continue;}
+            return next;
         }
-        return null;
     }
 
-    private Destination loginLoop() {
-        OptionGrid grid = new OptionGrid(Destination.LOGIN, new Option[][]{{
+    private Screen loginLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
             new TextField("Username"),
             new TextField("Password", true),
-            new Button("Submit", Destination.SUBMIT_LOGIN),
-            new Button("Back", Destination.BACK)
-        }});
+            new Button("Submit", Screen.LIST_GAMES),
+            new Button("Back", Screen.PRE_LOGIN)
+        }}, Screen.PRE_LOGIN, Screen.LOGIN);
         while (true) {
             drawMenu(grid);
-            Destination listGames = loginLoopKeypress(grid);
-            if (listGames != null) {
-                return listGames;
-            }
-        }
-    }
-
-    private Destination loginLoopKeypress(OptionGrid grid) {
-        switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-            case SUBMIT_LOGIN -> {
+            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.LIST_GAMES) {
                 String username = grid.getValue(0, 0);
                 String password = grid.getValue(1, 0);
                 switch (clientLogic.login(username, password)) {
-                    case OK -> {
-                        return Destination.LIST_GAMES;
-                    }
-                    case INCORRECT_CREDENTIALS -> drawLines("Incorrect username or password", RowAlign.BOTTOM);
-                    case SERVER_ERROR -> drawLines("Unable to connect to server", RowAlign.BOTTOM);
-                }
-            }
-            case BACK -> {
-                return Destination.PRE_LOGIN;
-            }
-            case LOGIN -> {
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private Destination registerLoop() {
-        OptionGrid grid = new OptionGrid(Destination.REGISTER, new Option[][]{{
-            new TextField("Username"),
-            new TextField("Password", true),
-            new TextField("Email"),
-            new Button("Submit", Destination.SUBMIT_REGISTER),
-            new Button("Back", Destination.PRE_LOGIN)
-        }});
-        while (true) {
-            drawMenu(grid);
-            Destination preLogin = registerLoopKeypress(grid);
-            if (preLogin != null) {
-                return preLogin;
-            }
-        }
-    }
-
-    private Destination registerLoopKeypress(OptionGrid grid) {
-        switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-            case PRE_LOGIN -> {
-                return Destination.PRE_LOGIN;
-            }
-            case SUBMIT_REGISTER -> {
-                String username = grid.getValue(0, 0);
-                String password = grid.getValue(1, 0);
-                String email = grid.getValue(2, 0);
-                switch (clientLogic.register(username, password, email)) {
-                    case OK -> {
-                        return Destination.LIST_GAMES;
-                    }
-                    case BAD_PASSWORD -> {
-                        drawLines("Password must be at least 8 characters long", RowAlign.BOTTOM);
-                    }
-                    case USERNAME_TAKEN -> {
-                        drawLines("Username already taken", RowAlign.BOTTOM);
+                    case INCORRECT_CREDENTIALS -> {
+                        drawLines("Incorrect username or password", RowAlign.BOTTOM);
+                        continue;
                     }
                     case SERVER_ERROR -> {
                         drawLines("Unable to connect to server", RowAlign.BOTTOM);
+                        continue;
                     }
                 }
+            } else if (next == Screen.LOGIN) {continue;}
+            return next;
+        }
+    }
+
+    private Screen registerLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
+            new TextField("Username"),
+            new TextField("Password", true),
+            new TextField("Email"),
+            new Button("Submit", Screen.LIST_GAMES),
+            new Button("Back", Screen.PRE_LOGIN)
+        }}, Screen.PRE_LOGIN, Screen.REGISTER);
+        while (true) {
+            drawMenu(grid);
+            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.LIST_GAMES) {
+                next = attemptRegister(grid);
+                if (next == null) {continue;}
+            } else if (next == Screen.REGISTER) {continue;}
+            return next;
+        }
+    }
+
+    private Screen attemptRegister(OptionGrid grid) {
+        String username = grid.getValue(0, 0);
+        String password = grid.getValue(1, 0);
+        String email = grid.getValue(2, 0);
+        switch (clientLogic.register(username, password, email)) {
+            case OK -> {
+                return Screen.LIST_GAMES;
             }
-            case REGISTER -> {
+            case BAD_PASSWORD -> {
+                drawLines("Password must be at least 8 characters long", RowAlign.BOTTOM);
+                return null;
+            }
+            case USERNAME_TAKEN -> {
+                drawLines("Username already taken", RowAlign.BOTTOM);
+                return null;
+            }
+            case SERVER_ERROR -> {
+                drawLines("Unable to connect to server", RowAlign.BOTTOM);
                 return null;
             }
         }
         return null;
     }
 
-    private Destination preLoginLoop() {
-        OptionGrid grid = new OptionGrid(Destination.PRE_LOGIN, new Option[][]{{
-            new Button("Login", Destination.LOGIN),
-            new Button("Register", Destination.REGISTER),
-            new Button("Quit", Destination.BACK)
-        }});
+    private Screen preLoginLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
+            new Button("Login", Screen.LOGIN),
+            new Button("Register", Screen.REGISTER),
+            new Button("Quit", Screen.QUIT)
+        }}, Screen.QUIT, Screen.PRE_LOGIN);
         while (true) {
             drawMenu(grid);
-            switch (grid.sendKeyPress(cliKeyListener.getNextKeyPress())) {
-                case LOGIN -> {return Destination.LOGIN;}
-                case REGISTER -> {return Destination.REGISTER;}
-                case BACK -> {return Destination.QUIT;}
-                case PRE_LOGIN -> {continue;}
-            }
+            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == Screen.PRE_LOGIN) {continue;}
+            return next;
         }
     }
 

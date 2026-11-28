@@ -4,11 +4,11 @@ import static ui.EscapeSequences.*;
 
 public class Button extends Option{
     private final String text;
-    private final Destination destination;
+    private final Screen buttonDestination;
 
-    public Button(String text, Destination destination) {
+    public Button(String text, Screen buttonDestination) {
         this.text = text;
-        this.destination = destination;
+        this.buttonDestination = buttonDestination;
     }
 
     @Override
@@ -21,7 +21,7 @@ public class Button extends Option{
         return SET_TEXT_BOLD + text + RESET_ALL_FORMATTING;
     }
 
-    public Destination getDestination() {
-        return destination;
+    public Screen getDestination() {
+        return buttonDestination;
     }
 }

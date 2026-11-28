@@ -3,13 +3,14 @@ package ui;
 public class OptionGrid implements Grid {
     private final Option[][] options;
     private int selectedRow, selectedColumn;
-    private final Destination currentScreen;
+    private final Screen previous, current;
 
-    public OptionGrid(Destination currentScreen, Option[][] gridOptions) {
-        this.options = gridOptions;
+    public OptionGrid(Option[][] gridOptions, Screen previousScreen, Screen currentScreen) {
+        options = gridOptions;
         selectedRow = 0;
         selectedColumn = 0;
-        this.currentScreen = currentScreen;
+        previous = previousScreen;
+        current = currentScreen;
     }
 
     private void goUp() {
@@ -32,22 +33,25 @@ public class OptionGrid implements Grid {
         selectedColumn++;
     }
 
-    public Destination sendKeyPress(CLIKeyListener.KeyPress keyPress) {
+    public Screen sendKeyPress(CLIKeyListener.KeyPress keyPress) {
         if (keyPress.key() == CLIKeyListener.Key.UP) {goUp();}
         else if (keyPress.key() == CLIKeyListener.Key.DOWN || keyPress.key() == CLIKeyListener.Key.TAB) {
             goDown();
         }
         else if (keyPress.key() == CLIKeyListener.Key.LEFT) {goLeft();}
         else if (keyPress.key() == CLIKeyListener.Key.RIGHT) {goRight();}
-        else if (keyPress.key() == CLIKeyListener.Key.ENTER) {
-            if (options[selectedColumn][selectedRow].getClass() == Button.class) {
-                return ((Button) options[selectedColumn][selectedRow]).getDestination();
-            }
-        }
-        else if (keyPress.key() == CLIKeyListener.Key.ESCAPE) {return Destination.BACK;}
+        else if (keyPress.key() == CLIKeyListener.Key.ENTER) {return getSelectedButtonDestination();}
+        else if (keyPress.key() == CLIKeyListener.Key.ESCAPE) {return previous;}
         else if (keyPress.key() == CLIKeyListener.Key.BACKSPACE) {backspace();}
         else if (keyPress.key() == CLIKeyListener.Key.CHAR) {sendLetter(keyPress.character());}
-        return currentScreen;
+        return current;
+    }
+
+    private Screen getSelectedButtonDestination() {
+        if (options[selectedColumn][selectedRow].getClass() == Button.class) {
+            return ((Button) options[selectedColumn][selectedRow]).getDestination();
+        }
+        return null;
     }
 
     public void backspace() {
