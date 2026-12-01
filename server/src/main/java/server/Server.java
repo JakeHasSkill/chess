@@ -28,7 +28,10 @@ public class Server {
             System.err.println("Creating SQL Database Access failed, falling back to in-memory database");
         }
         this.preGameLogicService = new PreGameLogicService(database);
-        this.webSocket = new ServerWebSocket(new InGameLogicService(database));
+        InGameLogicService inGameLogicService =new InGameLogicService(database);
+        this.webSocket = new ServerWebSocket(inGameLogicService);
+        inGameLogicService.setServerWebSocket(this.webSocket);
+
         javalin = Javalin.create(config -> config.staticFiles.add("web"));
 
         // Register your endpoints and exception handlers here.

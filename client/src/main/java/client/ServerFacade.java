@@ -3,6 +3,7 @@ package client;
 import com.google.gson.*;
 import jakarta.websocket.*;
 import model.*;
+import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 import websocket.messages.ServerMessageDecoder;
 
@@ -123,9 +124,13 @@ public class ServerFacade extends Endpoint {
         else {throw new ServerError("Server Error");}
     }
 
-    public void createGame(String authToken, GameData game) throws NotLoggedIn, ServerError {
+    public int createGame(String authToken, GameData game) throws NotLoggedIn, ServerError {
+        record CreatedGameID(int gameID) {}
         HttpResponse<String> response = makeHttpRequest("/game", gson.toJson(game), authToken, HttpMethod.POST);
-        if (response.statusCode() >= 200 && response.statusCode() < 300) {return;}
+        if (response.statusCode() >= 200 && response.statusCode() < 300) {
+            CreatedGameID gameID = gson.fromJson(response.body(), CreatedGameID.class);
+            return gameID.gameID;
+        }
         else if (response.statusCode() == 401) {throw new NotLoggedIn("Invalid AuthToken");}
         else {throw new ServerError("Server Error");}
     }
@@ -147,8 +152,8 @@ public class ServerFacade extends Endpoint {
         session.addMessageHandler(ServerMessage.class, this::receiveMessage);
     }
 
-    public void sendMessage(String message) throws IOException {
-        session.getBasicRemote().sendText(message);
+    public void sendCommand(UserGameCommand command) throws IOException, EncodeException {
+        session.getBasicRemote().sendText(gson.toJson(command));
     }
 
     public void stopWebSocket() throws IOException {

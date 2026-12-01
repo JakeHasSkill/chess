@@ -1,5 +1,7 @@
 package websocket.messages;
 
+import model.GameData;
+
 import java.util.Objects;
 
 /**
@@ -10,7 +12,8 @@ import java.util.Objects;
  */
 public class ServerMessage {
     public final ServerMessageType serverMessageType;
-    private String message;
+    public final String message;
+    public final GameData game;
 
     public enum ServerMessageType {
         LOAD_GAME,
@@ -20,14 +23,24 @@ public class ServerMessage {
 
     public ServerMessage(ServerMessageType type) {
         this.serverMessageType = type;
+        this.message = "";
+        this.game = null;
+    }
+
+    public ServerMessage(ServerMessageType type, String message) {
+        this.serverMessageType = type;
+        this.message = message;
+        this.game = null;
+    }
+
+    public ServerMessage(ServerMessageType type, GameData gameData) {
+        this.serverMessageType = type;
+        this.message = "";
+        this.game = gameData;
     }
 
     public ServerMessageType getServerMessageType() {
         return this.serverMessageType;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
     }
 
     public String getMessage() {

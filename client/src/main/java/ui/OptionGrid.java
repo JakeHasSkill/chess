@@ -51,7 +51,7 @@ public class OptionGrid implements Grid {
         if (options[selectedColumn][selectedRow].getClass() == Button.class) {
             return ((Button) options[selectedColumn][selectedRow]).getDestination();
         }
-        return null;
+        return this.current;
     }
 
     public void backspace() {
@@ -71,6 +71,10 @@ public class OptionGrid implements Grid {
             return ((TextField) options[col][row]).getValue();
         }
         return options[col][row].toString();
+    }
+
+    public int getId(int row, int col) {
+        return ((Button) options[col][row]).getId();
     }
 
     public int getSelectedRow() {return selectedRow;}

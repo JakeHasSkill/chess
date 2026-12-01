@@ -1,14 +1,21 @@
 package server;
 
+import com.google.gson.Gson;
+import dataaccess.DataAccessException;
 import io.javalin.websocket.*;
+import model.AuthData;
 import service.InGameLogicService;
+import service.InvalidAuthToken;
+import websocket.commands.UserGameCommand;
+import websocket.messages.ServerMessage;
 
-import java.util.Set;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class ServerWebSocket {
-    private final Set<WsContext> clients = ConcurrentHashMap.newKeySet();
+    private final Map<String, WsContext> clients = new ConcurrentHashMap<>();
     private final InGameLogicService inGameService;
+    private static final Gson gson = new Gson();
 
     public ServerWebSocket(InGameLogicService gameLogic) {
         this.inGameService = gameLogic;
@@ -23,19 +30,40 @@ public class ServerWebSocket {
 
     private void connect(WsConnectContext context) {
         context.enableAutomaticPings();
-        clients.add(context);
-
     }
 
     private void message(WsMessageContext context) {
-        System.out.println("Got message:\n" + context.message());
+        UserGameCommand command = gson.fromJson(context.message(), UserGameCommand.class);
+        AuthData authData;
+        try {authData = inGameService.validateAuthToken(command.getAuthToken());}
+        catch (DataAccessException e) {
+            sendError(context, "Unable to access database");
+            return;
+        } catch (InvalidAuthToken e) {
+            sendError(context, "Invalid Auth Token");
+            return;
+        }
+        clients.put(authData.username(), context);
+        inGameService.userCommand(command, authData.username());
     }
 
     private void disconnect(WsCloseContext context) {
-        clients.remove(context);
+
     }
 
     private void error(WsErrorContext context) {
 
+    }
+
+    public void sendError(String username, String error) {
+        clients.get(username).send(gson.toJson(new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: " + error)));
+    }
+
+    public void sendError(WsContext context, String error) {
+        context.send(gson.toJson(new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: " + error)));
+    }
+
+    public void sendServerMessage(ServerMessage message, String username) {
+        clients.get(username).send(gson.toJson(message));
     }
 }

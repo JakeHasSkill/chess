@@ -1,9 +1,11 @@
 package client;
 
 import jakarta.websocket.DeploymentException;
+import jakarta.websocket.EncodeException;
 import ui.CommandLineUI;
 import chess.*;
 import model.*;
+import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
 
 import java.io.IOException;
@@ -26,7 +28,13 @@ public class ClientLogic {
     }
 
     public void receiveMessage(ServerMessage message) {
-        ui.drawNotification(message.serverMessageType.name() + ": " + message.getMessage());
+        ServerMessage.ServerMessageType type = message.serverMessageType;
+        switch (type) {
+            case LOAD_GAME -> {
+                currentGame = message.game;
+                ui.updateCurrentChessGrid();
+            }
+        }
     }
 
     public GameData getCurrentGame() {
@@ -68,15 +76,18 @@ public class ClientLogic {
         return LogoutResult.OK;
     }
 
+    public record CreateGameResults(CreateGameResult createGameResult, int gameID) {};
+
     public enum CreateGameResult {
-        OK, NOT_LOGGED_IN, SERVER_ERROR
+        OK, NOT_LOGGED_IN, SERVER_ERROR;
     }
 
-    public CreateGameResult createGame(String name) {
-        try {serverFacade.createGame(currentAuthData.authToken(), new GameData(0, null, null, name, new ChessGame()));}
-        catch (NotLoggedIn e) {return CreateGameResult.NOT_LOGGED_IN;}
-        catch (ServerError e) {return CreateGameResult.SERVER_ERROR;}
-        return CreateGameResult.OK;
+    public CreateGameResults createGame(String name) {
+        int gameID;
+        try {gameID = serverFacade.createGame(currentAuthData.authToken(), new GameData(0, null, null, name, new ChessGame()));}
+        catch (NotLoggedIn e) {return new CreateGameResults(CreateGameResult.NOT_LOGGED_IN, 0);}
+        catch (ServerError e) {return new CreateGameResults(CreateGameResult.SERVER_ERROR, 0);}
+        return new CreateGameResults(CreateGameResult.OK, gameID);
     }
 
     public enum ListGamesResult {
@@ -92,13 +103,6 @@ public class ClientLogic {
 
     public ArrayList<GameData> getGames() {
         return gameList;
-    }
-
-    public GameData getGameData(String gameName) {
-        for (GameData game : gameList) {
-            if (gameName.equals(game.gameName())) {return game;}
-        }
-        return null;
     }
 
     public GameData getGameData(int gameID) {
@@ -123,6 +127,11 @@ public class ClientLogic {
 
         try {serverFacade.startWebSocket();}
         catch (URISyntaxException | IOException |DeploymentException e) {return JoinGameResult.SERVER_ERROR;}
+        try {
+            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.CONNECT, currentAuthData.authToken(), currentGame.gameID()));
+        } catch (EncodeException | IOException e) {
+            return JoinGameResult.SERVER_ERROR;
+        }
 
         return JoinGameResult.OK;
     }
@@ -133,11 +142,11 @@ public class ClientLogic {
 
     public LeaveGameResult leaveGame() {
         try {
-            serverFacade.sendMessage("leaving game");
+            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.LEAVE, currentAuthData.authToken(), currentGame.gameID()));
             Thread.sleep(1000);
             serverFacade.stopWebSocket();
         }
-        catch (IOException e) {return LeaveGameResult.SERVER_ERROR;}
+        catch (IOException | EncodeException e) {return LeaveGameResult.SERVER_ERROR;}
         catch (InterruptedException e) {throw new RuntimeException("Interrupted");}
         return LeaveGameResult.OK;
     }

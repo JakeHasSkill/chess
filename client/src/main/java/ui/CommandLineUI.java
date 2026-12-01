@@ -19,6 +19,7 @@ public class CommandLineUI {
     private enum RowAlign {TOP, CENTER, BOTTOM}
     private Screen currentScreen;
     private GameData gameToJoin;
+    private ChessGrid currentChessGrid;
 
     public CommandLineUI(ClientLogic clientLogic) {
         this.clientLogic = clientLogic;
@@ -76,6 +77,11 @@ public class CommandLineUI {
         }
     }
 
+    public void updateCurrentChessGrid() {
+        currentChessGrid.updateGrid(clientLogic.getCurrentGame().game().getBoard().getBoard());
+        drawMenu(currentChessGrid);
+    }
+
     private Screen observeGameLoop() {
         ChessGrid chessGrid = new ChessGrid(
                 clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE,
@@ -90,13 +96,13 @@ public class CommandLineUI {
     }
 
     private Screen inGameLoop() {
-        ChessGrid chessGrid = new ChessGrid(
-                clientLogic.getCurrentGame().game().getBoard().getBoard(), clientLogic.getMyColor(),
+        currentChessGrid = new ChessGrid(
+                clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE,
                 Screen.LIST_GAMES, Screen.IN_GAME
         );
         while (true) {
-            drawMenu(chessGrid);
-            Screen next = chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            drawMenu(currentChessGrid);
+            Screen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
             if (next == Screen.LIST_GAMES) {clientLogic.leaveGame();}
             else if (next == Screen.IN_GAME) {continue;}
             return next;
@@ -172,7 +178,8 @@ public class CommandLineUI {
 
     private Screen attemptCreateGame(OptionGrid grid) {
         String gameName = grid.getValue(0, 0);
-        switch (clientLogic.createGame(gameName)) {
+        ClientLogic.CreateGameResults createGameResults = clientLogic.createGame(gameName);
+        switch (createGameResults.createGameResult()) {
             case NOT_LOGGED_IN -> {
                 drawLines("Not logged in", RowAlign.BOTTOM);
                 return Screen.PRE_LOGIN;
@@ -184,7 +191,7 @@ public class CommandLineUI {
             case OK -> {}
         }
         clientLogic.requestGames();
-        gameToJoin = clientLogic.getGameData(gameName);
+        gameToJoin = clientLogic.getGameData(createGameResults.gameID());
         if (gameToJoin == null) {
             return Screen.LIST_GAMES;
         }
@@ -201,7 +208,7 @@ public class CommandLineUI {
         OptionGrid grid = new OptionGrid(new Option[][]{Stream.of(
             Stream.of(new Button("Create New Game", Screen.CREATE_GAME),
             new Button("Join Game:", Screen.LIST_GAMES)),
-            gameData.stream().map(game -> new Button(game.gameName(), Screen.JOIN_GAME)),
+            gameData.stream().map(game -> new Button(game.gameName(), Screen.JOIN_GAME, game.gameID())),
             Stream.of(new Button("Logout", Screen.PRE_LOGIN))
         ).flatMap(s -> s).toArray(Option[]::new)}, Screen.PRE_LOGIN, Screen.LIST_GAMES);
         while (true) {
@@ -212,7 +219,7 @@ public class CommandLineUI {
                     drawLines("Unable to connect to server", RowAlign.BOTTOM);
                 }
             } else if (next == Screen.JOIN_GAME) {
-                gameToJoin = clientLogic.getGameData(grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()));
+                gameToJoin = clientLogic.getGameData(grid.getId(grid.getSelectedRow(), grid.getSelectedColumn()));
                 if (gameToJoin == null) {return Screen.LIST_GAMES;}
             } else if (next == Screen.LIST_GAMES) {continue;}
             return next;

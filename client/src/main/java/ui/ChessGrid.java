@@ -6,11 +6,12 @@ import chess.ChessPiece.PieceType;
 
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.function.IntPredicate;
 
 import static ui.EscapeSequences.*;
 
 public class ChessGrid implements Grid {
-    private final ChessTile[][] tiles;
+    private volatile ChessTile[][] tiles;
     private int selectedRow, selectedColumn;
     private final ChessGame.TeamColor color;
     private final Screen previous, current;
@@ -33,48 +34,43 @@ public class ChessGrid implements Grid {
 
     public ChessGrid(ChessPiece[][] board, ChessGame.TeamColor color, Screen previousScreen, Screen currentScreen) {
         this.color = color;
-        ArrayList<ArrayList<ChessTile>> tilesBuilder = new ArrayList<>();
-        if (color == ChessGame.TeamColor.WHITE) {
-            addTilesLoopWhite(tilesBuilder, board);
-        } else {
-            addTilesLoopBlack(tilesBuilder, board);
-        }
-        this.tiles = tilesBuilder.stream().map(row -> row.toArray(new ChessTile[0])).toArray(ChessTile[][]::new);
+        updateGrid(board);
         selectedRow = 0;
         selectedColumn = 0;
         previous = previousScreen;
         current = currentScreen;
     }
 
-    private static void addTilesLoopWhite(ArrayList<ArrayList<ChessTile>> tilesBuilder, ChessPiece[][] board) {
-        for (int row = 0; row <= 7; row++) {
-            ArrayList<ChessTile> currentRow = new ArrayList<>();
-            for (int col = 7; col >= 0; col--) {
-                addTile(board, col, row, currentRow);
-            }
-            tilesBuilder.add(currentRow);
-        }
+    public void updateGrid(ChessPiece[][] board) {
+        ArrayList<ArrayList<ChessTile>> tilesBuilder = new ArrayList<>();
+        overwriteTilesLoop(board, tilesBuilder);
+        this.tiles = tilesBuilder.stream().map(row -> row.toArray(new ChessTile[0])).toArray(ChessTile[][]::new);
     }
 
-    private static void addTilesLoopBlack(ArrayList<ArrayList<ChessTile>> tilesBuilder, ChessPiece[][] board) {
-        for (int row = 7; row >= 0; row--) {
-            ArrayList<ChessTile> currentRow = new ArrayList<>();
-            for (int col = 0; col <= 7; col++) {
-                addTile(board, col, row, currentRow);
-            }
-            tilesBuilder.add(currentRow);
-        }
-    }
-
-    private static void addTile(ChessPiece[][] board, int col, int row, ArrayList<ChessTile> currentRow) {
-        boolean whiteTile = (col + row) % 2 == 1;
-        ChessPiece piece = board[row][col];
-        if (piece == null) {
-            currentRow.add(new ChessTile("  ", whiteTile));
-        } else if (piece.getTeamColor() == ChessGame.TeamColor.BLACK) {
-            currentRow.add(new ChessTile(BLACK_PIECES.get(piece.getPieceType()), whiteTile));
+    private void overwriteTilesLoop(ChessPiece[][] board, ArrayList<ArrayList<ChessTile>> tilesBuilder) {
+        int row, rowIncrement;
+        IntPredicate finished;
+        if (color == ChessGame.TeamColor.WHITE) {
+            row = 0; rowIncrement = 1;
+            finished = currentRow -> currentRow <= 7;
         } else {
-            currentRow.add(new ChessTile(WHITE_PIECES.get(piece.getPieceType()), whiteTile));
+            row = 7; rowIncrement = -1;
+            finished = currentRow -> currentRow >= 0;
+        }
+        for (; finished.test(row); row += rowIncrement) {
+            ArrayList<ChessTile> tilesRow = new ArrayList<>();
+            for (int col = 7; col >= 0; col--) {
+                boolean whiteTile = (col + row) % 2 == 1;
+                ChessPiece piece = board[row][col];
+                if (piece == null) {
+                    tilesRow.add(new ChessTile("  ", whiteTile));
+                } else if (piece.getTeamColor() == ChessGame.TeamColor.BLACK) {
+                    tilesRow.add(new ChessTile(BLACK_PIECES.get(piece.getPieceType()), whiteTile));
+                } else {
+                    tilesRow.add(new ChessTile(WHITE_PIECES.get(piece.getPieceType()), whiteTile));
+                }
+            }
+            tilesBuilder.add(tilesRow);
         }
     }
 
@@ -84,7 +80,7 @@ public class ChessGrid implements Grid {
     }
 
     private void goDown() {
-        if (selectedRow == tiles[0].length - 1) {return;}
+        if (selectedRow == 7) {return;}
         selectedRow++;
     }
 
@@ -94,7 +90,7 @@ public class ChessGrid implements Grid {
     }
 
     private void goRight() {
-        if (selectedColumn == tiles.length - 1) {return;}
+        if (selectedColumn == 7) {return;}
         selectedColumn++;
     }
 
@@ -124,6 +120,7 @@ public class ChessGrid implements Grid {
 
     @Override
     public String toString() {
+        ChessTile[][] tiles = this.tiles;
         StringBuilder output = new StringBuilder();
         if (color == ChessGame.TeamColor.WHITE) {
             output.append(SET_TEXT_COLOR_LIGHT_GREY + "  ａｂｃｄｅｆｇｈ  \r\n" + RESET_ALL_FORMATTING);
