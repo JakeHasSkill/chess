@@ -117,11 +117,22 @@ public class ClientLogic {
     }
 
     public JoinGameResult joinGame(int gameID, ChessGame.TeamColor color) {
-        try {serverFacade.joinGame(currentAuthData.authToken(), new JoinData(color, gameID));}
-        catch (TeamColorTaken e) {return JoinGameResult.TEAM_COLOR_TAKEN;}
-        catch (ServerError e) {return JoinGameResult.SERVER_ERROR;}
-        catch (NotLoggedIn e) {return JoinGameResult.NOT_LOGGED_IN;}
         myColor = color;
+        if (color == ChessGame.TeamColor.WHITE && getGameData(gameID).whiteUsername() != null) {
+            if (getGameData(gameID).whiteUsername().equals(currentAuthData.username())) {
+
+            }
+        } else if (color == ChessGame.TeamColor.BLACK && getGameData(gameID).blackUsername() != null) {
+            if (getGameData(gameID).blackUsername().equals(currentAuthData.username())) {
+
+            }
+        } else {
+            try {serverFacade.joinGame(currentAuthData.authToken(), new JoinData(color, gameID));}
+            catch (TeamColorTaken e) {return JoinGameResult.TEAM_COLOR_TAKEN;}
+            catch (ServerError e) {return JoinGameResult.SERVER_ERROR;}
+            catch (NotLoggedIn e) {return JoinGameResult.NOT_LOGGED_IN;}
+        }
+
         requestGames();
         currentGame = getGameData(gameID);
 
@@ -143,11 +154,9 @@ public class ClientLogic {
     public LeaveGameResult leaveGame() {
         try {
             serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.LEAVE, currentAuthData.authToken(), currentGame.gameID()));
-            Thread.sleep(1000);
             serverFacade.stopWebSocket();
         }
         catch (IOException | EncodeException e) {return LeaveGameResult.SERVER_ERROR;}
-        catch (InterruptedException e) {throw new RuntimeException("Interrupted");}
         return LeaveGameResult.OK;
     }
 
@@ -155,9 +164,22 @@ public class ClientLogic {
         return myColor;
     }
 
+    public String getUsername() {
+        if (currentAuthData == null) {return null;}
+        return currentAuthData.username();
+    }
+
     public void observeGame(int gameID) {
         requestGames();
         currentGame = getGameData(gameID);
         myColor = ChessGame.TeamColor.WHITE;
+    }
+
+    public ArrayList<ChessPosition> getMoves(ChessPosition position) {
+        ArrayList<ChessPosition> result = new ArrayList<>();
+        for (ChessMove move : currentGame.game().validMoves(position)) {
+            result.add(move.getEndPosition());
+        }
+        return result;
     }
 }

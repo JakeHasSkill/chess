@@ -17,7 +17,7 @@ public class CommandLineUI {
     private StringBuilder screenBufferCenter, screenBufferTop, screenBufferBottom;
     private StringBuilder previousBufferCenter, previousBufferTop, previousBufferBottom;
     private enum RowAlign {TOP, CENTER, BOTTOM}
-    private Screen currentScreen;
+    private MenuScreen currentScreen;
     private GameData gameToJoin;
     private ChessGrid currentChessGrid;
 
@@ -30,7 +30,7 @@ public class CommandLineUI {
     }
 
     private void startUiThread() {
-        this.currentScreen = Screen.PRE_LOGIN;
+        this.currentScreen = MenuScreen.PRE_LOGIN;
         try {
             runBashCommand("stty raw -echo < /dev/tty");
         }
@@ -57,13 +57,50 @@ public class CommandLineUI {
                 case LIST_GAMES -> currentScreen = listGamesLoop();
                 case CREATE_GAME -> currentScreen = createGameLoop();
                 case JOIN_GAME -> currentScreen = joinGameLoop();
-                case IN_GAME -> currentScreen = inGameLoop();
-                case IN_GAME_OBSERVE -> currentScreen = observeGameLoop();
+                case IN_GAME -> {
+                    inGameLoop();
+                    currentScreen = MenuScreen.LIST_GAMES;
+                }
+                case IN_GAME_OBSERVE -> {
+                    observeGameLoop();
+                    currentScreen = MenuScreen.LIST_GAMES;
+                }
                 case QUIT -> {break ui;}
             }
         }
 
         revertTerminal();
+    }
+
+    private void inGameLoop() {
+        currentChessGrid = new ChessGrid(
+                clientLogic.getCurrentGame().game().getBoard().getBoard(), clientLogic.getMyColor(),
+                InGameScreen.MENU, InGameScreen.PIECE_SELECT, clientLogic
+        );
+        InGameScreen screen = InGameScreen.PIECE_SELECT;
+        ui: while (true) {
+            switch (screen) {
+                case PIECE_SELECT -> screen = selectPieceLoop();
+                case MOVE_SELECT -> screen = selectMoveLoop();
+                case MENU -> screen = inGameMenuLoop();
+                case LEAVE -> {break ui;}
+            }
+        }
+    }
+
+    private void observeGameLoop() {
+        currentChessGrid = new ChessGrid(
+                clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE,
+                InGameScreen.LEAVE, InGameScreen.PIECE_SELECT, clientLogic
+        );
+        InGameScreen screen = InGameScreen.PIECE_SELECT;
+        ui: while (true) {
+            switch (screen) {
+                case PIECE_SELECT -> screen = selectPieceLoop();
+                case MOVE_SELECT -> screen = selectMoveLoop();
+                case MENU -> {break ui;}
+            }
+        }
     }
 
     private void setDimensions() {
@@ -82,107 +119,131 @@ public class CommandLineUI {
         drawMenu(currentChessGrid);
     }
 
-    private Screen observeGameLoop() {
-        ChessGrid chessGrid = new ChessGrid(
-                clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE,
-                Screen.LIST_GAMES, Screen.IN_GAME_OBSERVE
-        );
-        while (true) {
-            drawMenu(chessGrid);
-            Screen next = chessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.IN_GAME_OBSERVE) {continue;}
-            return next;
-        }
-    }
-
-    private Screen inGameLoop() {
-        currentChessGrid = new ChessGrid(
-                clientLogic.getCurrentGame().game().getBoard().getBoard(), ChessGame.TeamColor.WHITE,
-                Screen.LIST_GAMES, Screen.IN_GAME
-        );
+    private InGameScreen selectMoveLoop() {
+        currentChessGrid.selectPieceToMove();
+        currentChessGrid.changeScreens(InGameScreen.PIECE_SELECT, InGameScreen.MOVE_SELECT);
+        currentChessGrid.updateGrid(clientLogic.getCurrentGame().game().getBoard().getBoard());
         while (true) {
             drawMenu(currentChessGrid);
-            Screen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.LIST_GAMES) {clientLogic.leaveGame();}
-            else if (next == Screen.IN_GAME) {continue;}
+            InGameScreen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == InGameScreen.MOVE_SELECT) {continue;}
+            else if (next == InGameScreen.MAKE_MOVE) {
+                drawLines("Not implemented yet", RowAlign.BOTTOM);
+                continue;
+            }
             return next;
         }
     }
 
-    private Screen joinGameLoop() {
+    private InGameScreen selectPieceLoop() {
+        currentChessGrid.changeScreens(InGameScreen.MENU, InGameScreen.PIECE_SELECT);
+        currentChessGrid.updateGrid(clientLogic.getCurrentGame().game().getBoard().getBoard());
+        while (true) {
+            drawMenu(currentChessGrid);
+            InGameScreen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == InGameScreen.PIECE_SELECT) {continue;}
+            return next;
+        }
+    }
+
+    public InGameScreen inGameMenuLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
+            new Button("Resume", InGameScreen.PIECE_SELECT),
+            new Button("Give Up", InGameScreen.RESIGN),
+            new Button("Leave Game", InGameScreen.LEAVE)
+        }}, InGameScreen.PIECE_SELECT, InGameScreen.MENU);
+        while (true) {
+            drawMenu(grid);
+            InGameScreen next = (InGameScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == InGameScreen.MENU) {continue;}
+            else if (next == InGameScreen.RESIGN) {
+
+            } else if (next == InGameScreen.LEAVE) {
+
+            }
+            return next;
+        }
+    }
+
+    private MenuScreen joinGameLoop() {
         ArrayList<Option> options = new ArrayList<>();
         if (gameToJoin.blackUsername() == null) {
-            options.add(new Button("Join as Black team", Screen.IN_GAME));
+            options.add(new Button("Join as Black team", MenuScreen.IN_GAME));
+        } else if (gameToJoin.blackUsername().equals(clientLogic.getUsername())) {
+            options.add(new Button("Re-Join as Black team", MenuScreen.IN_GAME));
         } else {
-            options.add(new Button("Player " + gameToJoin.blackUsername() + " is on the Black team", Screen.JOIN_GAME));
+            options.add(new Button("Player " + gameToJoin.blackUsername() + " is on the Black team", MenuScreen.JOIN_GAME));
         }
         if (gameToJoin.whiteUsername() == null) {
-            options.add(new Button("Join as White team", Screen.IN_GAME));
+            options.add(new Button("Join as White team", MenuScreen.IN_GAME));
+        } else if (gameToJoin.whiteUsername().equals(clientLogic.getUsername())) {
+            options.add(new Button("Re-Join as White team", MenuScreen.IN_GAME));
         } else {
-            options.add(new Button("Player " + gameToJoin.whiteUsername() + " is on the White team", Screen.JOIN_GAME));
+            options.add(new Button("Player " + gameToJoin.whiteUsername() + " is on the White team", MenuScreen.JOIN_GAME));
         }
-        options.add(new Button("Join as observer", Screen.IN_GAME_OBSERVE));
-        options.add(new Button("Back", Screen.LIST_GAMES));
+        options.add(new Button("Join as observer", MenuScreen.IN_GAME_OBSERVE));
+        options.add(new Button("Back", MenuScreen.LIST_GAMES));
         OptionGrid grid = new OptionGrid(
             new Option[][]{Stream.of(
                 options.stream()
             ).flatMap(s -> s).toArray(Option[]::new)},
-            Screen.LIST_GAMES, Screen.JOIN_GAME);
+            MenuScreen.LIST_GAMES, MenuScreen.JOIN_GAME);
         while (true) {
             drawMenu(grid);
-            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.IN_GAME) {
+            MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == MenuScreen.IN_GAME) {
                 return attemptJoinGame(grid);
-            } else if (next == Screen.IN_GAME_OBSERVE) {
+            } else if (next == MenuScreen.IN_GAME_OBSERVE) {
                 clientLogic.observeGame(gameToJoin.gameID());
-            } else if (next == Screen.JOIN_GAME) {continue;}
+            } else if (next == MenuScreen.JOIN_GAME) {continue;}
             return next;
         }
     }
 
-    private Screen attemptJoinGame(OptionGrid grid) {
+    private MenuScreen attemptJoinGame(OptionGrid grid) {
         ChessGame.TeamColor color;
-        if (grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn()).equals("Join as Black team")) {
+        String whichTeam = grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn());
+        if (whichTeam.equals("Join as Black team") || whichTeam.equals("Re-Join as Black team")) {
             color = ChessGame.TeamColor.BLACK;
         } else {color = ChessGame.TeamColor.WHITE;}
         switch (clientLogic.joinGame(gameToJoin.gameID(), color)) {
-            case NOT_LOGGED_IN -> {return Screen.PRE_LOGIN;}
+            case NOT_LOGGED_IN -> {return MenuScreen.PRE_LOGIN;}
             case TEAM_COLOR_TAKEN -> {
                 clientLogic.requestGames();
                 gameToJoin = clientLogic.getGameData(gameToJoin.gameID());
-                return Screen.JOIN_GAME;
+                return MenuScreen.JOIN_GAME;
             }
             case SERVER_ERROR -> {drawLines("Unable to connect to server", RowAlign.BOTTOM);}
-            case OK -> {return Screen.IN_GAME;}
+            case OK -> {return MenuScreen.IN_GAME;}
         }
-        return Screen.JOIN_GAME;
+        return MenuScreen.JOIN_GAME;
     }
 
-    private Screen createGameLoop() {
+    private MenuScreen createGameLoop() {
         OptionGrid grid = new OptionGrid(new Option[][]{{
             new TextField("Game name"),
-            new Button("Create Game", Screen.IN_GAME),
-            new Button("Back", Screen.LIST_GAMES)
-        }}, Screen.LIST_GAMES, Screen.CREATE_GAME);
+            new Button("Create Game", MenuScreen.IN_GAME),
+            new Button("Back", MenuScreen.LIST_GAMES)
+        }}, MenuScreen.LIST_GAMES, MenuScreen.CREATE_GAME);
         while (true) {
             drawMenu(grid);
-            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.IN_GAME) {
+            MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == MenuScreen.IN_GAME) {
                 next = attemptCreateGame(grid);
                 if (next == null) {continue;}
             }
-            else if (next == Screen.CREATE_GAME) {continue;}
+            else if (next == MenuScreen.CREATE_GAME) {continue;}
             return next;
         }
     }
 
-    private Screen attemptCreateGame(OptionGrid grid) {
+    private MenuScreen attemptCreateGame(OptionGrid grid) {
         String gameName = grid.getValue(0, 0);
         ClientLogic.CreateGameResults createGameResults = clientLogic.createGame(gameName);
         switch (createGameResults.createGameResult()) {
             case NOT_LOGGED_IN -> {
                 drawLines("Not logged in", RowAlign.BOTTOM);
-                return Screen.PRE_LOGIN;
+                return MenuScreen.PRE_LOGIN;
             }
             case SERVER_ERROR -> {
                 drawLines("Unable to connect to server", RowAlign.BOTTOM);
@@ -193,50 +254,50 @@ public class CommandLineUI {
         clientLogic.requestGames();
         gameToJoin = clientLogic.getGameData(createGameResults.gameID());
         if (gameToJoin == null) {
-            return Screen.LIST_GAMES;
+            return MenuScreen.LIST_GAMES;
         }
-        return Screen.JOIN_GAME;
+        return MenuScreen.JOIN_GAME;
     }
 
-    private Screen listGamesLoop() {
+    private MenuScreen listGamesLoop() {
         ArrayList<GameData> gameData = new ArrayList<>();
         switch (clientLogic.requestGames()) {
             case OK -> gameData = clientLogic.getGames();
-            case NOT_LOGGED_IN -> {return Screen.PRE_LOGIN;}
+            case NOT_LOGGED_IN -> {return MenuScreen.PRE_LOGIN;}
             case SERVER_ERROR -> drawLines("Server Error; Unable to list games.", RowAlign.BOTTOM);
         }
         OptionGrid grid = new OptionGrid(new Option[][]{Stream.of(
-            Stream.of(new Button("Create New Game", Screen.CREATE_GAME),
-            new Button("Join Game:", Screen.LIST_GAMES)),
-            gameData.stream().map(game -> new Button(game.gameName(), Screen.JOIN_GAME, game.gameID())),
-            Stream.of(new Button("Logout", Screen.PRE_LOGIN))
-        ).flatMap(s -> s).toArray(Option[]::new)}, Screen.PRE_LOGIN, Screen.LIST_GAMES);
+            Stream.of(new Button("Create New Game", MenuScreen.CREATE_GAME),
+            new Button("Join Game:", MenuScreen.LIST_GAMES)),
+            gameData.stream().map(game -> new Button(game.gameName(), MenuScreen.JOIN_GAME, game.gameID())),
+            Stream.of(new Button("Logout", MenuScreen.PRE_LOGIN))
+        ).flatMap(s -> s).toArray(Option[]::new)}, MenuScreen.PRE_LOGIN, MenuScreen.LIST_GAMES);
         while (true) {
             drawMenu(grid);
-            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.PRE_LOGIN) {
+            MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == MenuScreen.PRE_LOGIN) {
                 if (clientLogic.logout() == ClientLogic.LogoutResult.SERVER_ERROR) {
                     drawLines("Unable to connect to server", RowAlign.BOTTOM);
                 }
-            } else if (next == Screen.JOIN_GAME) {
+            } else if (next == MenuScreen.JOIN_GAME) {
                 gameToJoin = clientLogic.getGameData(grid.getId(grid.getSelectedRow(), grid.getSelectedColumn()));
-                if (gameToJoin == null) {return Screen.LIST_GAMES;}
-            } else if (next == Screen.LIST_GAMES) {continue;}
+                if (gameToJoin == null) {return MenuScreen.LIST_GAMES;}
+            } else if (next == MenuScreen.LIST_GAMES) {continue;}
             return next;
         }
     }
 
-    private Screen loginLoop() {
+    private MenuScreen loginLoop() {
         OptionGrid grid = new OptionGrid(new Option[][]{{
             new TextField("Username"),
             new TextField("Password", true),
-            new Button("Submit", Screen.LIST_GAMES),
-            new Button("Back", Screen.PRE_LOGIN)
-        }}, Screen.PRE_LOGIN, Screen.LOGIN);
+            new Button("Submit", MenuScreen.LIST_GAMES),
+            new Button("Back", MenuScreen.PRE_LOGIN)
+        }}, MenuScreen.PRE_LOGIN, MenuScreen.LOGIN);
         while (true) {
             drawMenu(grid);
-            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.LIST_GAMES) {
+            MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == MenuScreen.LIST_GAMES) {
                 String username = grid.getValue(0, 0);
                 String password = grid.getValue(1, 0);
                 switch (clientLogic.login(username, password)) {
@@ -249,37 +310,37 @@ public class CommandLineUI {
                         continue;
                     }
                 }
-            } else if (next == Screen.LOGIN) {continue;}
+            } else if (next == MenuScreen.LOGIN) {continue;}
             return next;
         }
     }
 
-    private Screen registerLoop() {
+    private MenuScreen registerLoop() {
         OptionGrid grid = new OptionGrid(new Option[][]{{
             new TextField("Username"),
             new TextField("Password", true),
             new TextField("Email"),
-            new Button("Submit", Screen.LIST_GAMES),
-            new Button("Back", Screen.PRE_LOGIN)
-        }}, Screen.PRE_LOGIN, Screen.REGISTER);
+            new Button("Submit", MenuScreen.LIST_GAMES),
+            new Button("Back", MenuScreen.PRE_LOGIN)
+        }}, MenuScreen.PRE_LOGIN, MenuScreen.REGISTER);
         while (true) {
             drawMenu(grid);
-            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.LIST_GAMES) {
+            MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == MenuScreen.LIST_GAMES) {
                 next = attemptRegister(grid);
                 if (next == null) {continue;}
-            } else if (next == Screen.REGISTER) {continue;}
+            } else if (next == MenuScreen.REGISTER) {continue;}
             return next;
         }
     }
 
-    private Screen attemptRegister(OptionGrid grid) {
+    private MenuScreen attemptRegister(OptionGrid grid) {
         String username = grid.getValue(0, 0);
         String password = grid.getValue(1, 0);
         String email = grid.getValue(2, 0);
         switch (clientLogic.register(username, password, email)) {
             case OK -> {
-                return Screen.LIST_GAMES;
+                return MenuScreen.LIST_GAMES;
             }
             case BAD_PASSWORD -> {
                 drawLines("Password must be at least 8 characters long", RowAlign.BOTTOM);
@@ -297,16 +358,16 @@ public class CommandLineUI {
         return null;
     }
 
-    private Screen preLoginLoop() {
+    private MenuScreen preLoginLoop() {
         OptionGrid grid = new OptionGrid(new Option[][]{{
-            new Button("Login", Screen.LOGIN),
-            new Button("Register", Screen.REGISTER),
-            new Button("Quit", Screen.QUIT)
-        }}, Screen.QUIT, Screen.PRE_LOGIN);
+            new Button("Login", MenuScreen.LOGIN),
+            new Button("Register", MenuScreen.REGISTER),
+            new Button("Quit", MenuScreen.QUIT)
+        }}, MenuScreen.QUIT, MenuScreen.PRE_LOGIN);
         while (true) {
             drawMenu(grid);
-            Screen next = grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == Screen.PRE_LOGIN) {continue;}
+            MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == MenuScreen.PRE_LOGIN) {continue;}
             return next;
         }
     }

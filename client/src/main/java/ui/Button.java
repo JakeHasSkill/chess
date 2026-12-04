@@ -13,7 +13,7 @@ public class Button extends Option{
         this.id = 0;
     }
 
-    public Button(String text, Screen buttonDestination, int id) {
+    public Button(String text, MenuScreen buttonDestination, int id) {
         this.text = text;
         this.buttonDestination = buttonDestination;
         this.id = id;
