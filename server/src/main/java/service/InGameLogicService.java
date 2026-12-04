@@ -1,6 +1,6 @@
 package service;
 
-import chess.ChessGame;
+import chess.InvalidMoveException;
 import dataaccess.DataAccess;
 import dataaccess.DataAccessException;
 import model.AuthData;
@@ -24,7 +24,7 @@ public class InGameLogicService {
     public void userCommand(UserGameCommand command, String username) {
         switch (command.getCommandType()) {
             case CONNECT -> userConnect(command, username);
-            case MAKE_MOVE -> {}
+            case MAKE_MOVE -> makeMove(command, username);
             case RESIGN -> {}
             case LEAVE -> {}
         }
@@ -38,6 +38,28 @@ public class InGameLogicService {
             return;
         }
         serverWebSocket.sendServerMessage(new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData), username);
+    }
+
+    private void makeMove(UserGameCommand command, String username) {
+        GameData gameData;
+        try {gameData = database.getGameData(command.getGameID());}
+        catch (DataAccessException e) {
+            serverWebSocket.sendError(username, "Unable to access database");
+            return;
+        }
+        try {
+            gameData.game().makeMove(command.getMove());
+        } catch (InvalidMoveException e) {
+            serverWebSocket.sendError(username, e.getMessage());
+            return;
+        }
+        try {database.editGameData(gameData);}
+        catch (DataAccessException e) {
+            serverWebSocket.sendError(username, "Unable to access database");
+            return;
+        }
+        serverWebSocket.sendServerMessage(new ServerMessage(ServerMessage.ServerMessageType.LOAD_GAME, gameData), username);
+        // TODO: broadcast move to other players
     }
 
     public AuthData validateAuthToken(String authToken) throws DataAccessException {

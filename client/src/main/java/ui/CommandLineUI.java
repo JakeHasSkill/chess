@@ -57,10 +57,7 @@ public class CommandLineUI {
                 case LIST_GAMES -> currentScreen = listGamesLoop();
                 case CREATE_GAME -> currentScreen = createGameLoop();
                 case JOIN_GAME -> currentScreen = joinGameLoop();
-                case IN_GAME -> {
-                    inGameLoop();
-                    currentScreen = MenuScreen.LIST_GAMES;
-                }
+                case IN_GAME -> currentScreen = inGameLoop();
                 case IN_GAME_OBSERVE -> {
                     observeGameLoop();
                     currentScreen = MenuScreen.LIST_GAMES;
@@ -72,18 +69,20 @@ public class CommandLineUI {
         revertTerminal();
     }
 
-    private void inGameLoop() {
+    private MenuScreen inGameLoop() {
         currentChessGrid = new ChessGrid(
                 clientLogic.getCurrentGame().game().getBoard().getBoard(), clientLogic.getMyColor(),
                 InGameScreen.MENU, InGameScreen.PIECE_SELECT, clientLogic
         );
         InGameScreen screen = InGameScreen.PIECE_SELECT;
-        ui: while (true) {
+        while (true) {
             switch (screen) {
                 case PIECE_SELECT -> screen = selectPieceLoop();
                 case MOVE_SELECT -> screen = selectMoveLoop();
+                case MAKE_MOVE -> screen = InGameScreen.PIECE_SELECT;
+                case RESIGN -> {return MenuScreen.IN_GAME_OBSERVE;}
                 case MENU -> screen = inGameMenuLoop();
-                case LEAVE -> {break ui;}
+                case LEAVE -> {return MenuScreen.LIST_GAMES;}
             }
         }
     }
@@ -97,10 +96,11 @@ public class CommandLineUI {
         ui: while (true) {
             switch (screen) {
                 case PIECE_SELECT -> screen = selectPieceLoop();
-                case MOVE_SELECT -> screen = selectMoveLoop();
+                case MOVE_SELECT -> screen = observeMoveLoop();
                 case MENU -> {break ui;}
             }
         }
+        clientLogic.leaveGame();
     }
 
     private void setDimensions() {
@@ -119,6 +119,19 @@ public class CommandLineUI {
         drawMenu(currentChessGrid);
     }
 
+    private InGameScreen observeMoveLoop() {
+        currentChessGrid.selectPieceToMove();
+        currentChessGrid.changeScreens(InGameScreen.PIECE_SELECT, InGameScreen.MOVE_OBSERVE);
+        currentChessGrid.updateGrid(clientLogic.getCurrentGame().game().getBoard().getBoard());
+        while (true) {
+            drawMenu(currentChessGrid);
+            InGameScreen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == InGameScreen.MOVE_OBSERVE) {continue;}
+            else if (next == InGameScreen.MAKE_MOVE) {continue;}
+            return next;
+        }
+    }
+
     private InGameScreen selectMoveLoop() {
         currentChessGrid.selectPieceToMove();
         currentChessGrid.changeScreens(InGameScreen.PIECE_SELECT, InGameScreen.MOVE_SELECT);
@@ -128,10 +141,40 @@ public class CommandLineUI {
             InGameScreen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
             if (next == InGameScreen.MOVE_SELECT) {continue;}
             else if (next == InGameScreen.MAKE_MOVE) {
-                drawLines("Not implemented yet", RowAlign.BOTTOM);
-                continue;
+                ChessMove move = new ChessMove(currentChessGrid.getMoveStart(), currentChessGrid.getMoveEnd(), null);
+                if (clientLogic.needsPromotion(move)) {
+                    ChessPiece.PieceType type = pickPromotionLoop();
+                    if (type == null) {return InGameScreen.MOVE_SELECT;}
+                    move = new ChessMove(move.getStartPosition(), move.getEndPosition(), type);
+                }
+                if (clientLogic.makeMove(move) == ClientLogic.MakeMoveResult.SERVER_ERROR) {
+                    drawLines("Server error; unable to make move.", RowAlign.BOTTOM);
+                }
             }
             return next;
+        }
+    }
+
+    private ChessPiece.PieceType pickPromotionLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
+            new Button("Rook", InGameScreen.MAKE_MOVE),
+            new Button("Knight", InGameScreen.MAKE_MOVE),
+            new Button("Bishop", InGameScreen.MAKE_MOVE),
+            new Button("Queen", InGameScreen.MAKE_MOVE),
+            new Button("Cancel", InGameScreen.MOVE_SELECT)
+        }}, InGameScreen.MOVE_SELECT, InGameScreen.PICK_PROMOTION);
+        while (true) {
+            drawMenu(grid);
+            InGameScreen next = (InGameScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == InGameScreen.MAKE_MOVE) {
+                switch (grid.getValue(grid.getSelectedRow(), grid.getSelectedColumn())){
+                    case "Rook" -> {return ChessPiece.PieceType.ROOK;}
+                    case "Knight" -> {return ChessPiece.PieceType.KNIGHT;}
+                    case "Bishop" -> {return ChessPiece.PieceType.BISHOP;}
+                    case "Queen" -> {return ChessPiece.PieceType.QUEEN;}
+                }
+            } else if (next == InGameScreen.PICK_PROMOTION) {continue;}
+            else {return null;}
         }
     }
 
@@ -157,9 +200,11 @@ public class CommandLineUI {
             InGameScreen next = (InGameScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
             if (next == InGameScreen.MENU) {continue;}
             else if (next == InGameScreen.RESIGN) {
-
+                if (clientLogic.resign() == ClientLogic.ResignResult.SERVER_ERROR) {
+                    drawLines("Server error; unable to resign.", RowAlign.BOTTOM);
+                }
             } else if (next == InGameScreen.LEAVE) {
-
+                clientLogic.leaveGame();
             }
             return next;
         }

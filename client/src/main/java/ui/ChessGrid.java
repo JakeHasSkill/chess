@@ -93,6 +93,14 @@ public class ChessGrid implements Grid {
         pieceToMove = getPosition(selectedRow, selectedColumn);
     }
 
+    public ChessPosition getMoveEnd() {
+        return getPosition(selectedRow, selectedColumn);
+    }
+
+    public ChessPosition getMoveStart() {
+        return pieceToMove;
+    }
+
     private ChessPosition getPosition(int row, int col) {
         if (color == ChessGame.TeamColor.BLACK) {
             return new ChessPosition(row + 1, (7 - col) + 1);

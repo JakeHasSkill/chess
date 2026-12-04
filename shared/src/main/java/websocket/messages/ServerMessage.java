@@ -23,7 +23,7 @@ public class ServerMessage {
 
     public ServerMessage(ServerMessageType type) {
         this.serverMessageType = type;
-        this.message = "";
+        this.message = null;
         this.game = null;
     }
 
@@ -35,7 +35,7 @@ public class ServerMessage {
 
     public ServerMessage(ServerMessageType type, GameData gameData) {
         this.serverMessageType = type;
-        this.message = "";
+        this.message = null;
         this.game = gameData;
     }
 

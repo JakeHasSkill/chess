@@ -34,6 +34,7 @@ public class ClientLogic {
                 currentGame = message.game;
                 ui.updateCurrentChessGrid();
             }
+            case NOTIFICATION, ERROR -> ui.drawNotification(message.getMessage());
         }
     }
 
@@ -181,5 +182,39 @@ public class ClientLogic {
             result.add(move.getEndPosition());
         }
         return result;
+    }
+
+    public enum ResignResult {
+        OK, SERVER_ERROR
+    }
+
+    public ResignResult resign() {
+        try {
+            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.RESIGN, currentAuthData.authToken(), currentGame.gameID()));
+        } catch (EncodeException | IOException e) {
+            return ResignResult.SERVER_ERROR;
+        }
+        return ResignResult.OK;
+    }
+
+    public enum MakeMoveResult {
+        OK, SERVER_ERROR
+    }
+
+    public MakeMoveResult makeMove(ChessMove move) {
+        try {
+            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.MAKE_MOVE, currentAuthData.authToken(), currentGame.gameID(), move));
+        } catch (EncodeException | IOException e) {
+            return MakeMoveResult.SERVER_ERROR;
+        }
+        return MakeMoveResult.OK;
+    }
+
+    public boolean needsPromotion(ChessMove move) {
+        ArrayList<ChessMove> moves = (ArrayList<ChessMove>) currentGame.game().validMoves(move.getStartPosition());
+        if (!moves.contains(move)) {
+            return moves.contains(new ChessMove(move.getStartPosition(), move.getEndPosition(), ChessPiece.PieceType.ROOK));
+        }
+        return false;
     }
 }
