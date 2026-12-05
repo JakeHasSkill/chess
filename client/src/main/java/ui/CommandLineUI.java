@@ -76,6 +76,7 @@ public class CommandLineUI {
         );
         InGameScreen screen = InGameScreen.PIECE_SELECT;
         while (true) {
+            if (clientLogic.isGameOver()) {return MenuScreen.IN_GAME_OBSERVE;}
             switch (screen) {
                 case PIECE_SELECT -> screen = selectPieceLoop();
                 case MOVE_SELECT -> screen = selectMoveLoop();
@@ -141,6 +142,10 @@ public class CommandLineUI {
             InGameScreen next = currentChessGrid.sendKeyPress(cliKeyListener.getNextKeyPress());
             if (next == InGameScreen.MOVE_SELECT) {continue;}
             else if (next == InGameScreen.MAKE_MOVE) {
+                ChessGame game = clientLogic.getCurrentGame().game();
+                if (game.getTeamTurn() != game.getBoard().getPiece(currentChessGrid.getMoveStart()).getTeamColor()) {
+                    continue;
+                }
                 ChessMove move = new ChessMove(currentChessGrid.getMoveStart(), currentChessGrid.getMoveEnd(), null);
                 if (clientLogic.needsPromotion(move)) {
                     ChessPiece.PieceType type = pickPromotionLoop();

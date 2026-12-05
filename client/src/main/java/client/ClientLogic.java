@@ -16,6 +16,7 @@ public class ClientLogic {
     private final ServerFacade serverFacade;
     private AuthData currentAuthData;
     private GameData currentGame;
+    private boolean gameOver;
     private ChessGame.TeamColor myColor;
     private ArrayList<GameData> gameList;
     private final CommandLineUI ui;
@@ -23,6 +24,7 @@ public class ClientLogic {
     public ClientLogic() {
         serverFacade = new ServerFacade("localhost:8080", this);
         gameList = new ArrayList<>();
+        gameOver = false;
         ui = new CommandLineUI(this);
         ui.startUI();
     }
@@ -34,12 +36,22 @@ public class ClientLogic {
                 currentGame = message.game;
                 ui.updateCurrentChessGrid();
             }
-            case NOTIFICATION, ERROR -> ui.drawNotification(message.getMessage());
+            case ERROR -> ui.drawNotification(message.getMessage());
+            case NOTIFICATION -> {
+                if (message.getMessage().equals("Stalemate!") || message.getMessage().contains("team gave up")) {
+                    gameOver = true;
+                }
+                ui.drawNotification(message.getMessage());
+            }
         }
     }
 
     public GameData getCurrentGame() {
         return currentGame;
+    }
+
+    public boolean isGameOver() {
+        return gameOver;
     }
 
     public enum LoginResult {
@@ -96,6 +108,7 @@ public class ClientLogic {
     }
 
     public ListGamesResult requestGames() {
+        gameOver = false;
         try {gameList = serverFacade.listGames(currentAuthData.authToken());}
         catch (NotLoggedIn e) {return ListGamesResult.NOT_LOGGED_IN;}
         catch (ServerError e) {return ListGamesResult.SERVER_ERROR;}
