@@ -182,8 +182,8 @@ public class MariaDBDataAccess implements DataAccess {
     @Override
     public void editGameData(GameData gameData) throws DataAccessException {
         try (Connection sql = DatabaseManager.getConnection()) {
-            String command = "UPDATE GameData SET WhiteUsername=COALESCE(?, WhiteUsername), " +
-                    "BlackUsername=COALESCE(?, BlackUsername), ChessGame=? WHERE GameID=?";
+            String command = "UPDATE GameData SET WhiteUsername=?, " +
+                    "BlackUsername=?, ChessGame=? WHERE GameID=?";
             try (PreparedStatement statement = sql.prepareStatement(command)) {
                 statement.setString(1, gameData.whiteUsername());
                 statement.setString(2, gameData.blackUsername());
