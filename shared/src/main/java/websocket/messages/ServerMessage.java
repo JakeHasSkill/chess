@@ -13,6 +13,8 @@ import java.util.Objects;
 public class ServerMessage {
     public final ServerMessageType serverMessageType;
     public final String message;
+    public final String errorMessage; /* The tests search for this variable name when looking for an error instead of
+    just "message". It is already obvious it is an error message because of ServerMessageType. */
     public final GameData game;
 
     public enum ServerMessageType {
@@ -25,17 +27,25 @@ public class ServerMessage {
         this.serverMessageType = type;
         this.message = null;
         this.game = null;
+        this.errorMessage = null;
     }
 
     public ServerMessage(ServerMessageType type, String message) {
         this.serverMessageType = type;
-        this.message = message;
+        if (type == ServerMessageType.ERROR) {
+            this.errorMessage = message;
+            this.message = null;
+        } else {
+            this.errorMessage = null;
+            this.message = message;
+        }
         this.game = null;
     }
 
     public ServerMessage(ServerMessageType type, GameData gameData) {
         this.serverMessageType = type;
         this.message = null;
+        this.errorMessage = null;
         this.game = gameData;
     }
 
@@ -44,6 +54,9 @@ public class ServerMessage {
     }
 
     public String getMessage() {
+        if (serverMessageType == ServerMessageType.ERROR) {
+            return errorMessage;
+        }
         return message;
     }
 
