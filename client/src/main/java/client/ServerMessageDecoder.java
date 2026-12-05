@@ -6,12 +6,12 @@ import jakarta.websocket.EndpointConfig;
 import websocket.messages.ServerMessage;
 
 public class ServerMessageDecoder implements Decoder.Text<ServerMessage> {
-    private static final Gson gson = new Gson();
+    private static final Gson GSON = new Gson();
 
 
     @Override
     public ServerMessage decode(String s){
-        return gson.fromJson(s, ServerMessage.class);
+        return GSON.fromJson(s, ServerMessage.class);
     }
 
     @Override

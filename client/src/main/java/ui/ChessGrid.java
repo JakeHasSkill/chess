@@ -38,7 +38,8 @@ public class ChessGrid implements Grid {
             PieceType.PAWN, BLACK_PAWN
     );
 
-    public ChessGrid(ChessPiece[][] board, ChessGame.TeamColor color, InGameScreen previousScreen, InGameScreen currentScreen, ClientLogic clientLogic) {
+    public ChessGrid(ChessPiece[][] board, ChessGame.TeamColor color, InGameScreen previousScreen,
+                     InGameScreen currentScreen, ClientLogic clientLogic) {
         this.color = color;
         selectedRow = 0;
         selectedColumn = 0;

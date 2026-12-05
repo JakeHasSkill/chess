@@ -208,18 +208,18 @@ public class CommandLineUI {
                 if (clientLogic.resign() == ClientLogic.ResignResult.SERVER_ERROR) {
                     drawLines("Server error; unable to resign.", RowAlign.BOTTOM);
                 }
-            } else if (next == InGameScreen.LEAVE) {
-                clientLogic.leaveGame();
-            }
+            } else if (next == InGameScreen.LEAVE) {clientLogic.leaveGame();}
             return next;
         }
     }
 
     private MenuScreen joinGameLoop() {
         ArrayList<Option> options = new ArrayList<>();
-        if (!(gameToJoin.game().isInStalemate(ChessGame.TeamColor.WHITE) || gameToJoin.game().isInStalemate(ChessGame.TeamColor.BLACK) ||
-                gameToJoin.game().isInCheckmate(ChessGame.TeamColor.WHITE) || gameToJoin.game().isInCheckmate(ChessGame.TeamColor.BLACK) ||
-                gameToJoin.game().getWinner() != null)) {
+        if (!(gameToJoin.game().isInStalemate(ChessGame.TeamColor.WHITE)
+                || gameToJoin.game().isInStalemate(ChessGame.TeamColor.BLACK)
+                || gameToJoin.game().isInCheckmate(ChessGame.TeamColor.WHITE)
+                || gameToJoin.game().isInCheckmate(ChessGame.TeamColor.BLACK)
+                || gameToJoin.game().getWinner() != null)) {
             if (gameToJoin.blackUsername() == null) {
                 options.add(new Button("Join as Black team", MenuScreen.IN_GAME));
             } else if (gameToJoin.blackUsername().equals(clientLogic.getUsername())) {
@@ -245,11 +245,9 @@ public class CommandLineUI {
         while (true) {
             drawMenu(grid);
             MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
-            if (next == MenuScreen.IN_GAME) {
-                return attemptJoinGame(grid);
-            } else if (next == MenuScreen.IN_GAME_OBSERVE) {
-                clientLogic.observeGame(gameToJoin.gameID());
-            } else if (next == MenuScreen.JOIN_GAME) {continue;}
+            if (next == MenuScreen.IN_GAME) {return attemptJoinGame(grid);}
+            else if (next == MenuScreen.IN_GAME_OBSERVE) {clientLogic.observeGame(gameToJoin.gameID());}
+            else if (next == MenuScreen.JOIN_GAME) {continue;}
             return next;
         }
     }
@@ -393,9 +391,7 @@ public class CommandLineUI {
         String password = grid.getValue(1, 0);
         String email = grid.getValue(2, 0);
         switch (clientLogic.register(username, password, email)) {
-            case OK -> {
-                return MenuScreen.LIST_GAMES;
-            }
+            case OK -> {return MenuScreen.LIST_GAMES;}
             case BAD_PASSWORD -> {
                 drawLines("Password must be at least 8 characters long", RowAlign.BOTTOM);
                 return null;
@@ -499,9 +495,7 @@ public class CommandLineUI {
     }
 
     private static void revertTerminal() {
-        try {
-            runBashCommand("stty echo icanon < /dev/tty");
-        }
+        try {runBashCommand("stty echo icanon < /dev/tty");}
         catch (IOException | InterruptedException e) {
             System.err.println("Error restoring terminal to previous state");
         }

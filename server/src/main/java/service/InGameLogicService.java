@@ -182,10 +182,14 @@ public class InGameLogicService {
         }
     }
 
-    public AuthData validateAuthToken(String authToken) throws DataAccessException {
+    public static AuthData validateAuthToken(String authToken, DataAccess database) throws DataAccessException {
         if (authToken == null) {throw new InvalidAuthToken("AuthToken cannot be null");}
         AuthData authData = database.getAuthData(authToken);
         if (authData == null) {throw new InvalidAuthToken("Invalid AuthToken");}
         return authData;
+    }
+
+    public AuthData validateAuthToken(String authToken) throws DataAccessException {
+        return validateAuthToken(authToken, database);
     }
 }

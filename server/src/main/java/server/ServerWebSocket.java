@@ -16,7 +16,7 @@ public class ServerWebSocket {
     private final Map<String, WsContext> clients = new ConcurrentHashMap<>();
     private final Map<WsContext, String> clients2 = new ConcurrentHashMap<>();
     private final InGameLogicService inGameService;
-    private static final Gson gson = new Gson();
+    private static final Gson GSON = new Gson();
 
     public ServerWebSocket(InGameLogicService gameLogic) {
         this.inGameService = gameLogic;
@@ -34,7 +34,7 @@ public class ServerWebSocket {
     }
 
     private void message(WsMessageContext context) {
-        UserGameCommand command = gson.fromJson(context.message(), UserGameCommand.class);
+        UserGameCommand command = GSON.fromJson(context.message(), UserGameCommand.class);
         AuthData authData;
         try {authData = inGameService.validateAuthToken(command.getAuthToken());}
         catch (DataAccessException e) {
@@ -64,14 +64,14 @@ public class ServerWebSocket {
     }
 
     public void sendError(String username, String error) {
-        clients.get(username).send(gson.toJson(new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: " + error)));
+        clients.get(username).send(GSON.toJson(new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: " + error)));
     }
 
     public void sendError(WsContext context, String error) {
-        context.send(gson.toJson(new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: " + error)));
+        context.send(GSON.toJson(new ServerMessage(ServerMessage.ServerMessageType.ERROR, "Error: " + error)));
     }
 
     public void sendServerMessage(ServerMessage message, String username) {
-        clients.get(username).send(gson.toJson(message));
+        clients.get(username).send(GSON.toJson(message));
     }
 }
