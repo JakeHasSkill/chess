@@ -91,6 +91,10 @@ public class PreGameLogicService {
         if (gameData.gameName() == null) {
             throw new InvalidRequestException("Game Name cannot be null");
         }
+        if (gameData.game() == null) {
+            System.out.println("Game provided was null, creating a new game");
+            gameData = new GameData(gameData.gameID(), gameData.whiteUsername(), gameData.blackUsername(), gameData.gameName(), new ChessGame());
+        }
         return database.addGameData(gameData);
     }
 
