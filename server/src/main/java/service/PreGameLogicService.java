@@ -9,6 +9,8 @@ import org.mindrot.jbcrypt.BCrypt;
 import java.util.ArrayList;
 import java.util.UUID;
 
+import static service.InGameLogicService.validateAuthToken;
+
 public class PreGameLogicService {
     private DataAccess database;
 
@@ -71,20 +73,13 @@ public class PreGameLogicService {
         database.deleteAuthData(authData);
     }
 
-    private AuthData validateAuthToken(String authToken) throws DataAccessException {
-        if (authToken == null) {throw new InvalidAuthToken("AuthToken cannot be null");}
-        AuthData authData = database.getAuthData(authToken);
-        if (authData == null) {throw new InvalidAuthToken("Invalid AuthToken");}
-        return authData;
-    }
-
     public ArrayList<GameData> listGames(String authToken) throws DataAccessException {
-        validateAuthToken(authToken);
+        validateAuthToken(authToken, database);
         return database.getAllGameData();
     }
 
     public int createGame(GameData gameData, String authToken) throws DataAccessException {
-        validateAuthToken(authToken);
+        validateAuthToken(authToken, database);
         if (gameData == null) {
             throw new InvalidRequestException("GameData cannot be null");
         }
@@ -99,7 +94,7 @@ public class PreGameLogicService {
     }
 
     public void joinGame(JoinData joinData, String authToken) throws DataAccessException {
-        AuthData authData = validateAuthToken(authToken);
+        AuthData authData = validateAuthToken(authToken, database);
         if (joinData == null) {
             throw new InvalidRequestException("JoinData cannot be null");
         }

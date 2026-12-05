@@ -216,7 +216,8 @@ public class ClientLogic {
 
     public MakeMoveResult makeMove(ChessMove move) {
         try {
-            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.MAKE_MOVE, currentAuthData.authToken(), currentGame.gameID(), move));
+            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.MAKE_MOVE,
+                    currentAuthData.authToken(), currentGame.gameID(), move));
         } catch (EncodeException | IOException e) {
             return MakeMoveResult.SERVER_ERROR;
         }
