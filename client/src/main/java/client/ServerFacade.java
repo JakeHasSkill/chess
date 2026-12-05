@@ -5,7 +5,6 @@ import jakarta.websocket.*;
 import model.*;
 import websocket.commands.UserGameCommand;
 import websocket.messages.ServerMessage;
-import websocket.messages.ServerMessageDecoder;
 
 import java.io.IOException;
 import java.net.URI;

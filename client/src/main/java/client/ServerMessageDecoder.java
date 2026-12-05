@@ -1,8 +1,9 @@
-package websocket.messages;
+package client;
 
 import com.google.gson.Gson;
 import jakarta.websocket.Decoder;
 import jakarta.websocket.EndpointConfig;
+import websocket.messages.ServerMessage;
 
 public class ServerMessageDecoder implements Decoder.Text<ServerMessage> {
     private static final Gson gson = new Gson();
