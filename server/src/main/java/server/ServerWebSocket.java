@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class ServerWebSocket {
     private final Map<String, WsContext> clients = new ConcurrentHashMap<>();
+    private final Map<WsContext, String> clients2 = new ConcurrentHashMap<>();
     private final InGameLogicService inGameService;
     private static final Gson gson = new Gson();
 
@@ -44,15 +45,22 @@ public class ServerWebSocket {
             return;
         }
         clients.put(authData.username(), context);
+        clients2.put(context, authData.username());
         inGameService.userCommand(command, authData.username());
     }
 
     private void disconnect(WsCloseContext context) {
-
+        String username = clients2.get(context);
+        inGameService.abruptDisconnect(username);
+        clients.remove(username);
+        clients2.remove(context);
     }
 
     private void error(WsErrorContext context) {
-
+        if (context.error() != null) {
+            System.err.println("Client sent an error: " + context.error().getMessage());
+        }
+        System.err.println("Client sent an error with no error message.");
     }
 
     public void sendError(String username, String error) {
