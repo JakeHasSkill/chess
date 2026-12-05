@@ -212,19 +212,23 @@ public class CommandLineUI {
 
     private MenuScreen joinGameLoop() {
         ArrayList<Option> options = new ArrayList<>();
-        if (gameToJoin.blackUsername() == null) {
-            options.add(new Button("Join as Black team", MenuScreen.IN_GAME));
-        } else if (gameToJoin.blackUsername().equals(clientLogic.getUsername())) {
-            options.add(new Button("Re-Join as Black team", MenuScreen.IN_GAME));
-        } else {
-            options.add(new Button("Player " + gameToJoin.blackUsername() + " is on the Black team", MenuScreen.JOIN_GAME));
-        }
-        if (gameToJoin.whiteUsername() == null) {
-            options.add(new Button("Join as White team", MenuScreen.IN_GAME));
-        } else if (gameToJoin.whiteUsername().equals(clientLogic.getUsername())) {
-            options.add(new Button("Re-Join as White team", MenuScreen.IN_GAME));
-        } else {
-            options.add(new Button("Player " + gameToJoin.whiteUsername() + " is on the White team", MenuScreen.JOIN_GAME));
+        if (!(gameToJoin.game().isInStalemate(ChessGame.TeamColor.WHITE) || gameToJoin.game().isInStalemate(ChessGame.TeamColor.BLACK) ||
+                gameToJoin.game().isInCheckmate(ChessGame.TeamColor.WHITE) || gameToJoin.game().isInCheckmate(ChessGame.TeamColor.BLACK) ||
+                gameToJoin.game().getWinner() != null)) {
+            if (gameToJoin.blackUsername() == null) {
+                options.add(new Button("Join as Black team", MenuScreen.IN_GAME));
+            } else if (gameToJoin.blackUsername().equals(clientLogic.getUsername())) {
+                options.add(new Button("Re-Join as Black team", MenuScreen.IN_GAME));
+            } else {
+                options.add(new Button("Player " + gameToJoin.blackUsername() + " is on the Black team", MenuScreen.JOIN_GAME));
+            }
+            if (gameToJoin.whiteUsername() == null) {
+                options.add(new Button("Join as White team", MenuScreen.IN_GAME));
+            } else if (gameToJoin.whiteUsername().equals(clientLogic.getUsername())) {
+                options.add(new Button("Re-Join as White team", MenuScreen.IN_GAME));
+            } else {
+                options.add(new Button("Player " + gameToJoin.whiteUsername() + " is on the White team", MenuScreen.JOIN_GAME));
+            }
         }
         options.add(new Button("Join as observer", MenuScreen.IN_GAME_OBSERVE));
         options.add(new Button("Back", MenuScreen.LIST_GAMES));

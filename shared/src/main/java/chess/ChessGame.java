@@ -14,10 +14,19 @@ public class ChessGame {
     private ChessBoard board;
     private ChessMove lastMove;
     private TeamColor whoseTurn = TeamColor.WHITE;
+    private TeamColor winner = null;
 
     public ChessGame() {
         this.board = new ChessBoard();
         this.board.resetBoard();
+    }
+
+    public void setWinner(TeamColor winner) {
+        this.winner = winner;
+    }
+
+    public TeamColor getWinner() {
+        return winner;
     }
 
     /**
