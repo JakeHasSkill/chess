@@ -61,7 +61,13 @@ public class InGameLogicService {
         Set<String> users = new HashSet<>(connectedUsers.get(gameData.gameID()));
         users.remove(username);
         for (String user : users) {
-            serverWebSocket.sendServerMessage(new ServerMessage(NOTIFICATION, "User " + username + " connected to the game!"), user);
+            if (username.equals(gameData.whiteUsername())) {
+                serverWebSocket.sendServerMessage(new ServerMessage(NOTIFICATION, "User " + username + " connected to the game as the White team!"), user);
+            } else if (username.equals(gameData.blackUsername())) {
+                serverWebSocket.sendServerMessage(new ServerMessage(NOTIFICATION, "User " + username + " connected to the game as the Black team!"), user);
+            } else {
+                serverWebSocket.sendServerMessage(new ServerMessage(NOTIFICATION, "User " + username + " connected to the game as an observer!"), user);
+            }
         }
     }
 
@@ -101,23 +107,37 @@ public class InGameLogicService {
             serverWebSocket.sendError(username, "Unable to access database");
             return;
         }
+        serverWebSocket.sendServerMessage(new ServerMessage(LOAD_GAME, gameData), username);
+        ServerMessage checkMessage = null;
+        if (gameData.game().isInCheck(ChessGame.TeamColor.WHITE)) {
+            checkMessage = new ServerMessage(NOTIFICATION, "White team (" + gameData.whiteUsername() + ") is in check!");
+        } else if (gameData.game().isInCheck(ChessGame.TeamColor.BLACK)) {
+            checkMessage = new ServerMessage(NOTIFICATION, "Black team (" + gameData.blackUsername() + ") is in check!");
+        }
+        if (checkMessage != null) {
+            for (String user : connectedUsers.get(gameData.gameID())) {
+                serverWebSocket.sendServerMessage(checkMessage, user);
+            }
+        }
         ServerMessage winMessage = null;
         if (gameData.game().isInCheckmate(ChessGame.TeamColor.WHITE)) {
-            winMessage = new ServerMessage(NOTIFICATION, "Black team won!");
+            winMessage = new ServerMessage(NOTIFICATION, "Black team (" + gameData.blackUsername() + ") won!");
         } else if (gameData.game().isInCheckmate(ChessGame.TeamColor.BLACK)) {
-            winMessage = new ServerMessage(NOTIFICATION, "White team won!");
+            winMessage = new ServerMessage(NOTIFICATION, "White team (" + gameData.whiteUsername() + ") won!");
         } else if (gameData.game().isInStalemate(ChessGame.TeamColor.WHITE) || gameData.game().isInStalemate(ChessGame.TeamColor.BLACK)) {
             winMessage = new ServerMessage(NOTIFICATION, "Stalemate!");
         }
         if (winMessage != null) {
-            serverWebSocket.sendServerMessage(winMessage, username);
+            for (String user : connectedUsers.get(gameData.gameID())) {
+                serverWebSocket.sendServerMessage(winMessage, user);
+            }
         }
-        serverWebSocket.sendServerMessage(new ServerMessage(LOAD_GAME, gameData), username);
         Set<String> users = new HashSet<>(connectedUsers.get(gameData.gameID()));
         users.remove(username);
         for (String user : users) {
             serverWebSocket.sendServerMessage(new ServerMessage(LOAD_GAME, gameData), user);
-            serverWebSocket.sendServerMessage(new ServerMessage(NOTIFICATION, "User " + username + " made a move!"), user);
+            serverWebSocket.sendServerMessage(new ServerMessage(
+                    NOTIFICATION, "User " + username + " made a move: " + command.getMove().toStringFancy()), user);
             if (winMessage != null) {
                 serverWebSocket.sendServerMessage(winMessage, user);
             }
@@ -145,9 +165,9 @@ public class InGameLogicService {
         }
         ServerMessage message;
         if (winner == ChessGame.TeamColor.WHITE) {
-            message = new ServerMessage(NOTIFICATION, "Black team gave up, white team wins!");
+            message = new ServerMessage(NOTIFICATION, "Black team (" + username + ") gave up, white team wins!");
         } else {
-            message = new ServerMessage(NOTIFICATION, "White team gave up, black team wins!");
+            message = new ServerMessage(NOTIFICATION, "White team (" + username + ") gave up, black team wins!");
         }
         for (String user : connectedUsers.get(gameData.gameID())) {
             serverWebSocket.sendServerMessage(message, user);

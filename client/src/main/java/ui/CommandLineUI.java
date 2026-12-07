@@ -98,7 +98,7 @@ public class CommandLineUI {
             switch (screen) {
                 case PIECE_SELECT -> screen = selectPieceLoop();
                 case MOVE_SELECT -> screen = observeMoveLoop();
-                case MENU -> {break ui;}
+                case MENU, LEAVE -> {break ui;}
             }
         }
         clientLogic.leaveGame();
@@ -194,7 +194,7 @@ public class CommandLineUI {
         }
     }
 
-    public InGameScreen inGameMenuLoop() {
+    private InGameScreen inGameMenuLoop() {
         OptionGrid grid = new OptionGrid(new Option[][]{{
             new Button("Resume", InGameScreen.PIECE_SELECT),
             new Button("Give Up", InGameScreen.RESIGN),
@@ -205,11 +205,29 @@ public class CommandLineUI {
             InGameScreen next = (InGameScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
             if (next == InGameScreen.MENU) {continue;}
             else if (next == InGameScreen.RESIGN) {
+                if (!confirmResignLoop()) {continue;}
                 if (clientLogic.resign() == ClientLogic.ResignResult.SERVER_ERROR) {
                     drawLines("Server error; unable to resign.", RowAlign.BOTTOM);
                 }
             } else if (next == InGameScreen.LEAVE) {clientLogic.leaveGame();}
             return next;
+        }
+    }
+
+    private boolean confirmResignLoop() {
+        OptionGrid grid = new OptionGrid(new Option[][]{{
+            new Button("Yes, really give up", InGameScreen.REALLY_RESIGN),
+            new Button("No, keep playing", InGameScreen.MENU)
+        }}, InGameScreen.MENU, InGameScreen.RESIGN);
+        while (true) {
+            drawMenu(grid);
+            InGameScreen next = (InGameScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
+            if (next == InGameScreen.REALLY_RESIGN) {
+                return true;
+            } else if (next == InGameScreen.RESIGN) {
+                continue;
+            }
+            return false;
         }
     }
 
@@ -246,7 +264,12 @@ public class CommandLineUI {
             drawMenu(grid);
             MenuScreen next = (MenuScreen) grid.sendKeyPress(cliKeyListener.getNextKeyPress());
             if (next == MenuScreen.IN_GAME) {return attemptJoinGame(grid);}
-            else if (next == MenuScreen.IN_GAME_OBSERVE) {clientLogic.observeGame(gameToJoin.gameID());}
+            else if (next == MenuScreen.IN_GAME_OBSERVE) {
+                if (clientLogic.observeGame(gameToJoin.gameID()) == ClientLogic.ObserveGameResult.SERVER_ERROR) {
+                    drawLines("Unable to connect to server", RowAlign.BOTTOM);
+                    continue;
+                }
+            }
             else if (next == MenuScreen.JOIN_GAME) {continue;}
             return next;
         }
@@ -426,7 +449,20 @@ public class CommandLineUI {
         setDimensions();
         drawLines(grid.toString(), RowAlign.CENTER);
         drawLines("———CHESS———", RowAlign.TOP);
-        drawLines("Arrow keys to navigate; Enter to select", RowAlign.BOTTOM);
+        if (grid instanceof ChessGrid) {
+            String white = clientLogic.getCurrentGame().whiteUsername();
+            String black = clientLogic.getCurrentGame().blackUsername();
+            StringBuilder players = new StringBuilder();
+            if (white != null) {players.append("White team: ").append(white).append("   ");}
+            if (black != null) {players.append("Black team: ").append(black);}
+            drawLines(players.toString(), RowAlign.TOP);
+            if (clientLogic.getCurrentGame().game().getTeamTurn() == ChessGame.TeamColor.WHITE) {
+                drawLines("White team's turn!", RowAlign.TOP);
+            } else {
+                drawLines("Black team's turn!", RowAlign.TOP);
+            }
+        }
+        drawLines("Arrow keys to navigate; Enter to select; Escape to go back", RowAlign.BOTTOM);
         drawScreen();
     }
 

@@ -1,5 +1,7 @@
 package chess;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -11,6 +13,16 @@ import java.util.Objects;
 public class ChessMove {
     private final ChessPosition start, end;
     private final ChessPiece.PieceType promotion;
+    private final static Map<Integer, Character> COLUMN_NAMES = new HashMap<>(Map.of(
+            1, 'a',
+            2, 'b',
+            3, 'c',
+            4, 'd',
+            5, 'e',
+            6, 'f',
+            7, 'g',
+            8, 'h'
+    ));
 
     public ChessMove(ChessPosition startPosition, ChessPosition endPosition, ChessPiece.PieceType promotionPiece) {
         this.start = startPosition;
@@ -69,5 +81,18 @@ public class ChessMove {
             out += " with promotion " + promotion.name();
         }
         return out + "}";
+    }
+
+    public String toStringFancy() {
+        StringBuilder out = new StringBuilder();
+        out.append(COLUMN_NAMES.get(start.getColumn()));
+        out.append(start.getRow());
+        out.append(" to ");
+        out.append(COLUMN_NAMES.get(end.getColumn()));
+        out.append(end.getRow());
+        if (promotion != null) {
+            out.append(" with promotion ").append(promotion.name());
+        }
+        return out.toString();
     }
 }

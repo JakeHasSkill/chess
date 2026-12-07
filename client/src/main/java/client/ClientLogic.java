@@ -38,7 +38,7 @@ public class ClientLogic {
             }
             case ERROR -> ui.drawNotification(message.getMessage());
             case NOTIFICATION -> {
-                if (message.getMessage().equals("Stalemate!") || message.getMessage().contains("team gave up")) {
+                if (message.getMessage().equals("Stalemate!") || message.getMessage().contains("gave up")) {
                     gameOver = true;
                 }
                 ui.drawNotification(message.getMessage());
@@ -183,10 +183,22 @@ public class ClientLogic {
         return currentAuthData.username();
     }
 
-    public void observeGame(int gameID) {
+    public enum ObserveGameResult {
+        OK, SERVER_ERROR
+    }
+
+    public ObserveGameResult observeGame(int gameID) {
         requestGames();
         currentGame = getGameData(gameID);
         myColor = ChessGame.TeamColor.WHITE;
+        try {serverFacade.startWebSocket();}
+        catch (URISyntaxException | IOException |DeploymentException e) {return ObserveGameResult.SERVER_ERROR;}
+        try {
+            serverFacade.sendCommand(new UserGameCommand(UserGameCommand.CommandType.CONNECT, currentAuthData.authToken(), currentGame.gameID()));
+        } catch (EncodeException | IOException e) {
+            return ObserveGameResult.SERVER_ERROR;
+        }
+        return ObserveGameResult.OK;
     }
 
     public ArrayList<ChessPosition> getMoves(ChessPosition position) {
